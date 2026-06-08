@@ -48,11 +48,12 @@ public sealed class Sub2ApiUsageService
         Sub2ApiSettings settings,
         UsageStatsPeriod period,
         CancellationToken cancellationToken)
-        => GetUsageStatsAsync(settings, period, DateTimeOffset.UtcNow, cancellationToken);
+        => GetUsageStatsAsync(settings, period, null, DateTimeOffset.UtcNow, cancellationToken);
 
     public async Task<UsageStatsTotals> GetUsageStatsAsync(
         Sub2ApiSettings settings,
         UsageStatsPeriod period,
+        long? accountId,
         DateTimeOffset utcNow,
         CancellationToken cancellationToken)
     {
@@ -62,7 +63,7 @@ public sealed class Sub2ApiUsageService
         var request = CreateRequest(
             HttpMethod.Get,
             settings,
-            BuildUsageStatsPath(settings, range));
+            BuildUsageStatsPath(settings, range, accountId));
         var response = await SendAsync<Sub2ApiResponse<Sub2ApiUsageStatsData>>(request, cancellationToken);
         var data = response.Data ?? throw new InvalidOperationException("Sub2API usage stats response did not include data.");
 
@@ -94,6 +95,8 @@ public sealed class Sub2ApiUsageService
     public async Task<IReadOnlyList<UsageSnapshot>> GetUsageSnapshotsAsync(
         Sub2ApiSettings settings,
         IReadOnlyList<Sub2ApiAccount> accounts,
+        UsageStatsPeriod period,
+        DateTimeOffset utcNow,
         Action<UsageSnapshot>? snapshotUpdated,
         CancellationToken cancellationToken)
     {
@@ -103,94 +106,94 @@ public sealed class Sub2ApiUsageService
             account => account.Id,
             account => LoadingSnapshot(account));
 
-        foreach (var snapshot in await GetDirectUsageSnapshotsAsync(settings, accounts, cancellationToken))
-        {
-            snapshots[snapshot.Account.Id] = snapshot;
-            snapshotUpdated?.Invoke(snapshot);
-        }
-
-        var subscriptionTasks = accounts
-            .Where(IsSubscriptionAccount)
+        var accountTasks = accounts
             .Select(async account =>
             {
-                var snapshot = await GetAccountSnapshotAsync(
-                    account,
-                    () => GetSubscriptionUsageAsync(settings, account, cancellationToken));
+                var snapshot = await GetAccountSnapshotAsync(settings, account, period, utcNow, cancellationToken);
                 snapshotUpdated?.Invoke(snapshot);
                 return snapshot;
             })
             .ToArray();
 
-        foreach (var task in subscriptionTasks)
+        foreach (var task in accountTasks)
         {
             var snapshot = await task;
             snapshots[snapshot.Account.Id] = snapshot;
         }
 
-        foreach (var account in accounts.Where(account => !IsDirectAccount(account) && !IsSubscriptionAccount(account)))
-        {
-            var snapshot = Failure(
-                account,
-                $"Sub2API account '{account.Name}' with platform '{account.Platform}' and type '{account.Type}' is not supported.");
-            snapshots[account.Id] = snapshot;
-            snapshotUpdated?.Invoke(snapshot);
-        }
-
         return accounts.Select(account => snapshots[account.Id]).ToList();
     }
 
-    private async Task<IReadOnlyList<UsageSnapshot>> GetDirectUsageSnapshotsAsync(
+    private async Task<UsageSnapshot> GetAccountSnapshotAsync(
         Sub2ApiSettings settings,
-        IReadOnlyList<Sub2ApiAccount> accounts,
+        Sub2ApiAccount account,
+        UsageStatsPeriod period,
+        DateTimeOffset utcNow,
         CancellationToken cancellationToken)
     {
-        var directAccounts = accounts.Where(IsDirectAccount).ToList();
-        if (directAccounts.Count == 0)
-        {
-            return [];
-        }
-
+        UsageStatsTotals stats;
         try
         {
-            var request = CreateRequest(
-                HttpMethod.Post,
-                settings,
-                "/api/v1/admin/accounts/today-stats/batch");
-            request.Content = JsonContent.Create(new Sub2ApiTodayStatsRequest(directAccounts.Select(account => account.Id).ToList()));
-
-            var response = await SendAsync<Sub2ApiResponse<Sub2ApiTodayStatsData>>(request, cancellationToken);
-            var stats = response.Data?.Stats ?? throw new InvalidOperationException("Sub2API today stats response did not include stats.");
-
-            return directAccounts
-                .Select(account => BuildDirectSnapshot(account, stats))
-                .ToList();
+            stats = await GetUsageStatsAsync(settings, period, account.Id, utcNow, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return directAccounts.Select(account => Failure(account, ex.Message)).ToList();
+            return Failure(account, ex.Message, hasCurrentUsageStats: false);
         }
-    }
 
-    private static UsageSnapshot BuildDirectSnapshot(
-        Sub2ApiAccount account,
-        IReadOnlyDictionary<string, Sub2ApiStats> statsByAccountId)
-    {
-        if (!statsByAccountId.TryGetValue(account.Id.ToString(), out var stats))
+        if (IsSubscriptionAccount(account))
         {
-            return Failure(account, $"Sub2API today stats did not include account '{account.Name}'.");
+            try
+            {
+                var usage = await GetSubscriptionUsageAsync(settings, account, cancellationToken);
+                return new UsageSnapshot(
+                    account,
+                    stats.TotalCost,
+                    stats.TotalTokens,
+                    stats.TotalRequests,
+                    usage.Progress,
+                    usage.RefreshedAt,
+                    usage.Status,
+                    Progresses: usage.Progresses);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return new UsageSnapshot(
+                    account,
+                    stats.TotalCost,
+                    stats.TotalTokens,
+                    stats.TotalRequests,
+                    null,
+                    stats.RefreshedAt,
+                    "Error",
+                    ex.Message);
+            }
+        }
+
+        if (IsDirectAccount(account))
+        {
+            return new UsageSnapshot(
+                account,
+                stats.TotalCost,
+                stats.TotalTokens,
+                stats.TotalRequests,
+                null,
+                stats.RefreshedAt,
+                StatusFromAccount(account));
         }
 
         return new UsageSnapshot(
             account,
-            stats.Cost,
-            stats.Tokens,
-            stats.Requests,
+            stats.TotalCost,
+            stats.TotalTokens,
+            stats.TotalRequests,
             null,
-            DateTimeOffset.UtcNow,
-            StatusFromAccount(account));
+            stats.RefreshedAt,
+            "Error",
+            $"Sub2API account '{account.Name}' with platform '{account.Platform}' and type '{account.Type}' is not supported.");
     }
 
-    private async Task<UsageSnapshot> GetSubscriptionUsageAsync(
+    private async Task<SubscriptionUsage> GetSubscriptionUsageAsync(
         Sub2ApiSettings settings,
         Sub2ApiAccount account,
         CancellationToken cancellationToken)
@@ -202,8 +205,6 @@ public sealed class Sub2ApiUsageService
         var response = await SendAsync<Sub2ApiResponse<Sub2ApiUsageData>>(request, cancellationToken);
         var data = response.Data ?? throw new InvalidOperationException("Sub2API usage response did not include data.");
         var selected = SelectUsageWindow(data, settings.Window);
-        var stats = selected.WindowStats
-            ?? throw new InvalidOperationException($"Sub2API usage window '{selected.Name}' did not include window stats.");
 
         var refreshedAt = data.UpdatedAt ?? DateTimeOffset.UtcNow;
         var progress = new UsageProgress(
@@ -215,29 +216,11 @@ public sealed class Sub2ApiUsageService
             LabelForWindow(selected.Name));
         var progresses = BuildProgresses(data);
 
-        return new UsageSnapshot(
-            account,
-            stats.Cost,
-            stats.Tokens,
-            stats.Requests,
+        return new SubscriptionUsage(
             progress,
+            progresses,
             refreshedAt,
-            StatusFromUtilization(selected.Utilization),
-            Progresses: progresses);
-    }
-
-    private static async Task<UsageSnapshot> GetAccountSnapshotAsync(
-        Sub2ApiAccount account,
-        Func<Task<UsageSnapshot>> loadSnapshot)
-    {
-        try
-        {
-            return await loadSnapshot();
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            return Failure(account, ex.Message);
-        }
+            StatusFromUtilization(selected.Utilization));
     }
 
     private async Task<T> SendAsync<T>(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -275,9 +258,10 @@ public sealed class Sub2ApiUsageService
             + "&sort_by=schedulable&sort_order=desc"
             + $"&timezone={Uri.EscapeDataString(settings.Timezone)}";
 
-    private static string BuildUsageStatsPath(Sub2ApiSettings settings, UsageStatsDateRange range)
+    private static string BuildUsageStatsPath(Sub2ApiSettings settings, UsageStatsDateRange range, long? accountId)
         => $"/api/v1/admin/usage/stats?start_date={range.StartDate:yyyy-MM-dd}"
             + $"&end_date={range.EndDate:yyyy-MM-dd}"
+            + (accountId is null ? string.Empty : $"&account_id={accountId.Value}")
             + $"&timezone={Uri.EscapeDataString(settings.Timezone)}";
 
     private static void ValidateSettings(Sub2ApiSettings settings)
@@ -376,10 +360,10 @@ public sealed class Sub2ApiUsageService
         };
 
     private static UsageSnapshot LoadingSnapshot(Sub2ApiAccount account)
-        => new(account, 0, 0, 0, null, DateTimeOffset.UtcNow, "Loading");
+        => new(account, 0, 0, 0, null, DateTimeOffset.UtcNow, "Loading", HasCurrentUsageStats: false);
 
-    private static UsageSnapshot Failure(Sub2ApiAccount account, string message)
-        => new(account, 0, 0, 0, null, DateTimeOffset.UtcNow, "Error", message);
+    private static UsageSnapshot Failure(Sub2ApiAccount account, string message, bool hasCurrentUsageStats = true)
+        => new(account, 0, 0, 0, null, DateTimeOffset.UtcNow, "Error", message, HasCurrentUsageStats: hasCurrentUsageStats);
 
     private interface ISub2ApiResponse
     {
@@ -403,12 +387,6 @@ public sealed class Sub2ApiUsageService
         [property: JsonPropertyName("platform")] string Platform,
         [property: JsonPropertyName("type")] string Type,
         [property: JsonPropertyName("status")] string Status);
-
-    private sealed record Sub2ApiTodayStatsRequest(
-        [property: JsonPropertyName("account_ids")] IReadOnlyList<long> AccountIds);
-
-    private sealed record Sub2ApiTodayStatsData(
-        [property: JsonPropertyName("stats")] IReadOnlyDictionary<string, Sub2ApiStats> Stats);
 
     private sealed record Sub2ApiStats(
         [property: JsonPropertyName("requests")] long Requests,
@@ -436,4 +414,10 @@ public sealed class Sub2ApiUsageService
 
         public Sub2ApiStats? WindowStats => Window.WindowStats;
     }
+
+    private sealed record SubscriptionUsage(
+        UsageProgress Progress,
+        IReadOnlyList<UsageProgress> Progresses,
+        DateTimeOffset RefreshedAt,
+        string Status);
 }

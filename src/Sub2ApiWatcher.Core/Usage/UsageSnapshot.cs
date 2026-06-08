@@ -11,7 +11,8 @@ public sealed record UsageSnapshot(
     DateTimeOffset RefreshedAt,
     string Status,
     string? ErrorMessage = null,
-    IReadOnlyList<UsageProgress>? Progresses = null)
+    IReadOnlyList<UsageProgress>? Progresses = null,
+    bool HasCurrentUsageStats = true)
 {
     public bool IsSuccess => ErrorMessage is null;
 }

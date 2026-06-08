@@ -7,7 +7,6 @@ namespace Sub2ApiWatcher.App.Refresh;
 
 public sealed class UsageRefreshService : IDisposable
 {
-    private static readonly UsageStatsPeriod[] StatsPeriods = Enum.GetValues<UsageStatsPeriod>();
     private readonly ISettingsStore _settingsStore;
     private readonly Sub2ApiUsageService _usageService;
     private readonly UsageAggregator _aggregator;
@@ -59,11 +58,14 @@ public sealed class UsageRefreshService : IDisposable
                 return;
             }
 
+            var period = _cache.SelectedPeriod;
             if (string.IsNullOrWhiteSpace(settings.Sub2Api.AdminApiKey))
             {
                 _cache.Update(
+                    period,
                     _cache.Snapshots,
-                    CurrentSummaries(),
+                    _cache.Summary,
+                    isSummaryLoading: false,
                     "Sub2API admin API key is required. Set sub2Api.adminApiKey in settings.yaml.");
                 return;
             }
@@ -72,17 +74,21 @@ public sealed class UsageRefreshService : IDisposable
             try
             {
                 _ = Sub2ApiUsageService.GetUsageStatsDateRange(
-                    UsageStatsPeriod.Today,
+                    period,
                     settings.Sub2Api.Timezone,
                     utcNow);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _cache.Update(_cache.Snapshots, CurrentSummaries(), ex.Message);
+                _cache.Update(period, _cache.Snapshots, _cache.Summary, isSummaryLoading: false, ex.Message);
                 return;
             }
 
-            var statsTask = LoadStatsAsync(settings.Sub2Api, utcNow, cancellationToken);
+            var previousSnapshots = _cache.GetSnapshots(period);
+            var previousSummary = _cache.GetSummary(period);
+            _cache.Update(period, previousSnapshots, previousSummary, isSummaryLoading: true, _cache.LastError);
+
+            var statsTask = LoadStatsAsync(settings.Sub2Api, period, utcNow, cancellationToken);
             IReadOnlyList<Sub2ApiAccount> accounts;
             try
             {
@@ -91,15 +97,17 @@ public sealed class UsageRefreshService : IDisposable
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 var failedAccountsStatsResult = await statsTask;
-                var aggregate = _aggregator.Aggregate(_cache.Snapshots);
+                var aggregate = _aggregator.Aggregate(previousSnapshots);
                 _cache.Update(
-                    _cache.Snapshots,
-                    MergeStatsWithAggregate(aggregate, failedAccountsStatsResult.Totals),
+                    period,
+                    previousSnapshots,
+                    MergeStatsWithAggregate(period, aggregate, failedAccountsStatsResult.Totals),
+                    isSummaryLoading: false,
                     CombineErrors(ex.Message, failedAccountsStatsResult.ErrorMessage));
                 return;
             }
 
-            var existing = _cache.Snapshots.ToDictionary(snapshot => snapshot.Account.Id);
+            var existing = previousSnapshots.ToDictionary(snapshot => snapshot.Account.Id);
             var snapshotsByAccountId = accounts.ToDictionary(
                 account => account.Id,
                 account => LoadingSnapshot(account, existing.GetValueOrDefault(account.Id)));
@@ -111,14 +119,16 @@ public sealed class UsageRefreshService : IDisposable
 
             try
             {
-                var snapshots = await _usageService.GetUsageSnapshotsAsync(
+                var usageTask = _usageService.GetUsageSnapshotsAsync(
                     settings.Sub2Api,
                     accounts,
+                    period,
+                    utcNow,
                     snapshot =>
                     {
                         lock (updateGate)
                         {
-                            snapshotsByAccountId[snapshot.Account.Id] = PreservePreviousOnFailure(snapshot);
+                            snapshotsByAccountId[snapshot.Account.Id] = PreservePreviousOnStatsFailure(snapshot);
                             UpdateError(snapshot);
                         }
 
@@ -126,25 +136,31 @@ public sealed class UsageRefreshService : IDisposable
                     },
                     cancellationToken);
 
+                statsResult = await statsTask;
+                Publish();
+
+                var snapshots = await usageTask;
                 lock (updateGate)
                 {
                     foreach (var snapshot in snapshots)
                     {
-                        snapshotsByAccountId[snapshot.Account.Id] = PreservePreviousOnFailure(snapshot);
+                        snapshotsByAccountId[snapshot.Account.Id] = PreservePreviousOnStatsFailure(snapshot);
                         UpdateError(snapshot);
                     }
                 }
 
-                statsResult = await statsTask;
                 Publish();
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 statsResult ??= await statsTask;
-                var aggregate = _aggregator.Aggregate(_cache.Snapshots);
+                var currentSnapshots = _cache.GetSnapshots(period);
+                var aggregate = _aggregator.Aggregate(currentSnapshots);
                 _cache.Update(
-                    _cache.Snapshots,
-                    MergeStatsWithAggregate(aggregate, statsResult.Totals),
+                    period,
+                    currentSnapshots,
+                    MergeStatsWithAggregate(period, aggregate, statsResult.Totals),
+                    isSummaryLoading: false,
                     CombineErrors(ex.Message, statsResult.ErrorMessage));
             }
 
@@ -152,7 +168,8 @@ public sealed class UsageRefreshService : IDisposable
             {
                 IReadOnlyList<UsageSnapshot> snapshots;
                 string? lastError;
-                IReadOnlyDictionary<UsageStatsPeriod, UsageSummary> summaries;
+                UsageSummary summary;
+                bool isSummaryLoading;
                 lock (updateGate)
                 {
                     snapshots = accounts.Select(account => snapshotsByAccountId[account.Id]).ToList();
@@ -160,16 +177,17 @@ public sealed class UsageRefreshService : IDisposable
                         ? null
                         : string.Join(Environment.NewLine, errorsByAccountId.Values);
                     lastError = CombineErrors(lastError, statsResult?.ErrorMessage);
-                    summaries = MergeStatsWithAggregate(_aggregator.Aggregate(snapshots), statsResult?.Totals);
+                    summary = MergeStatsWithAggregate(period, _aggregator.Aggregate(snapshots), statsResult?.Totals);
+                    isSummaryLoading = statsResult is null;
                 }
 
-                _cache.Update(snapshots, summaries, lastError);
+                _cache.Update(period, snapshots, summary, isSummaryLoading, lastError);
             }
 
-            UsageSnapshot PreservePreviousOnFailure(UsageSnapshot snapshot)
-                => snapshot.IsSuccess || !existing.TryGetValue(snapshot.Account.Id, out var previous)
+            UsageSnapshot PreservePreviousOnStatsFailure(UsageSnapshot snapshot)
+                => snapshot.HasCurrentUsageStats || !existing.TryGetValue(snapshot.Account.Id, out var previous)
                     ? snapshot
-                    : previous with { Status = "Error", ErrorMessage = snapshot.ErrorMessage };
+                    : previous with { Status = "Error", ErrorMessage = snapshot.ErrorMessage, HasCurrentUsageStats = false };
 
             void UpdateError(UsageSnapshot snapshot)
             {
@@ -190,61 +208,49 @@ public sealed class UsageRefreshService : IDisposable
 
     private async Task<StatsLoadResult> LoadStatsAsync(
         Sub2ApiSettings settings,
+        UsageStatsPeriod period,
         DateTimeOffset utcNow,
         CancellationToken cancellationToken)
     {
-        var totals = new Dictionary<UsageStatsPeriod, UsageStatsTotals>();
-        var errors = new List<string>();
-
-        foreach (var period in StatsPeriods)
+        try
         {
-            try
-            {
-                totals[period] = await _usageService.GetUsageStatsAsync(
-                    settings,
-                    period,
-                    utcNow,
-                    cancellationToken);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                errors.Add($"{period}: {ex.Message}");
-            }
+            var totals = await _usageService.GetUsageStatsAsync(
+                settings,
+                period,
+                null,
+                utcNow,
+                cancellationToken);
+            return new StatsLoadResult(totals, null);
         }
-
-        return new StatsLoadResult(
-            totals,
-            errors.Count == 0 ? null : string.Join(Environment.NewLine, errors));
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return new StatsLoadResult(null, $"{period}: {ex.Message}");
+        }
     }
 
-    private IReadOnlyDictionary<UsageStatsPeriod, UsageSummary> CurrentSummaries()
-        => StatsPeriods.ToDictionary(period => period, _cache.GetSummary);
-
-    private IReadOnlyDictionary<UsageStatsPeriod, UsageSummary> MergeStatsWithAggregate(
+    private UsageSummary MergeStatsWithAggregate(
+        UsageStatsPeriod period,
         UsageSummary aggregate,
-        IReadOnlyDictionary<UsageStatsPeriod, UsageStatsTotals>? statsTotals)
-        => StatsPeriods.ToDictionary(
-            period => period,
-            period =>
+        UsageStatsTotals? statsTotals)
+    {
+        if (statsTotals is not null)
+        {
+            return aggregate with
             {
-                if (statsTotals is not null && statsTotals.TryGetValue(period, out var totals))
-                {
-                    return aggregate with
-                    {
-                        TotalCost = totals.TotalCost,
-                        TotalTokens = totals.TotalTokens,
-                        TotalRequests = totals.TotalRequests
-                    };
-                }
+                TotalCost = statsTotals.TotalCost,
+                TotalTokens = statsTotals.TotalTokens,
+                TotalRequests = statsTotals.TotalRequests
+            };
+        }
 
-                var previous = _cache.GetSummary(period);
-                return aggregate with
-                {
-                    TotalCost = previous.TotalCost,
-                    TotalTokens = previous.TotalTokens,
-                    TotalRequests = previous.TotalRequests
-                };
-            });
+        var previous = _cache.GetSummary(period);
+        return aggregate with
+        {
+            TotalCost = previous.TotalCost,
+            TotalTokens = previous.TotalTokens,
+            TotalRequests = previous.TotalRequests
+        };
+    }
 
     private static string? CombineErrors(params string?[] errors)
     {
@@ -271,11 +277,11 @@ public sealed class UsageRefreshService : IDisposable
 
     private static UsageSnapshot LoadingSnapshot(Sub2ApiAccount account, UsageSnapshot? previous)
         => previous is null
-            ? new UsageSnapshot(account, 0, 0, 0, null, DateTimeOffset.UtcNow, "Loading")
-            : previous with { Status = "Loading", ErrorMessage = null };
+            ? new UsageSnapshot(account, 0, 0, 0, null, DateTimeOffset.UtcNow, "Loading", HasCurrentUsageStats: false)
+            : previous with { Status = "Loading", ErrorMessage = null, HasCurrentUsageStats = false };
 
     private sealed record StatsLoadResult(
-        IReadOnlyDictionary<UsageStatsPeriod, UsageStatsTotals> Totals,
+        UsageStatsTotals? Totals,
         string? ErrorMessage);
 
     public void Dispose()

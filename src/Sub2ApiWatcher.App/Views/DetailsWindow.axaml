@@ -164,7 +164,7 @@
           </Border>
           <StackPanel Grid.Column="1" VerticalAlignment="Center">
             <TextBlock Text="TOTAL COST" Classes="muted" FontSize="13" />
-            <TextBlock Text="{Binding TotalCost}" Foreground="{DynamicResource MoneyAccentBrush}" FontSize="28" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding TotalCost}" Foreground="{DynamicResource MoneyAccentBrush}" FontSize="28" FontWeight="SemiBold" Opacity="{Binding SummaryValueOpacity}" />
           </StackPanel>
         </Grid>
       </Border>
@@ -175,7 +175,7 @@
           </Border>
           <StackPanel Grid.Column="1" VerticalAlignment="Center">
             <TextBlock Text="TOKENS" Classes="muted" FontSize="13" />
-            <TextBlock Text="{Binding TotalTokens}" Foreground="{DynamicResource TokenAccentBrush}" FontSize="28" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding TotalTokens}" Foreground="{DynamicResource TokenAccentBrush}" FontSize="28" FontWeight="SemiBold" Opacity="{Binding SummaryValueOpacity}" />
           </StackPanel>
         </Grid>
       </Border>
@@ -186,7 +186,7 @@
           </Border>
           <StackPanel Grid.Column="1" VerticalAlignment="Center">
             <TextBlock Text="REQUESTS" Classes="muted" FontSize="13" />
-            <TextBlock Text="{Binding TotalRequests}" Foreground="{DynamicResource RequestAccentBrush}" FontSize="28" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding TotalRequests}" Foreground="{DynamicResource RequestAccentBrush}" FontSize="28" FontWeight="SemiBold" Opacity="{Binding SummaryValueOpacity}" />
           </StackPanel>
         </Grid>
       </Border>

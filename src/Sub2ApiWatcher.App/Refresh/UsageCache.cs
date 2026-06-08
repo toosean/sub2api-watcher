@@ -5,8 +5,9 @@ namespace Sub2ApiWatcher.App.Refresh;
 public sealed class UsageCache
 {
     private readonly object _gate = new();
-    private IReadOnlyList<UsageSnapshot> _snapshots = [];
+    private IReadOnlyDictionary<UsageStatsPeriod, IReadOnlyList<UsageSnapshot>> _snapshots = CreateEmptySnapshots();
     private IReadOnlyDictionary<UsageStatsPeriod, UsageSummary> _summaries = CreateEmptySummaries();
+    private IReadOnlySet<UsageStatsPeriod> _summaryLoadingPeriods = new HashSet<UsageStatsPeriod>();
     private UsageStatsPeriod _selectedPeriod = UsageStatsPeriod.All;
 
     public IReadOnlyList<UsageSnapshot> Snapshots
@@ -15,7 +16,7 @@ public sealed class UsageCache
         {
             lock (_gate)
             {
-                return _snapshots;
+                return _snapshots[_selectedPeriod];
             }
         }
     }
@@ -42,30 +43,55 @@ public sealed class UsageCache
         }
     }
 
+    public bool IsSummaryLoading
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _summaryLoadingPeriods.Contains(_selectedPeriod);
+            }
+        }
+    }
+
     public string? LastError { get; private set; }
 
     public event EventHandler? Changed;
 
     public void Update(IReadOnlyList<UsageSnapshot> snapshots, UsageSummary summary, string? lastError)
         => Update(
+            SelectedPeriod,
             snapshots,
-            Enum.GetValues<UsageStatsPeriod>().ToDictionary(period => period, _ => summary),
+            summary,
+            isSummaryLoading: false,
             lastError);
 
     public void Update(
+        UsageStatsPeriod period,
         IReadOnlyList<UsageSnapshot> snapshots,
-        IReadOnlyDictionary<UsageStatsPeriod, UsageSummary> summaries,
+        UsageSummary summary,
+        bool isSummaryLoading,
         string? lastError)
     {
         lock (_gate)
         {
-            _snapshots = snapshots;
-            _summaries = Enum.GetValues<UsageStatsPeriod>()
-                .ToDictionary(
-                    period => period,
-                    period => summaries.TryGetValue(period, out var summary)
-                        ? summary
-                        : EmptySummary());
+            _snapshots = _snapshots.ToDictionary(
+                item => item.Key,
+                item => item.Key == period ? snapshots : item.Value);
+            _summaries = _summaries.ToDictionary(
+                item => item.Key,
+                item => item.Key == period ? summary : item.Value);
+            var loading = _summaryLoadingPeriods.ToHashSet();
+            if (isSummaryLoading)
+            {
+                loading.Add(period);
+            }
+            else
+            {
+                loading.Remove(period);
+            }
+
+            _summaryLoadingPeriods = loading;
             LastError = lastError;
         }
 
@@ -77,6 +103,14 @@ public sealed class UsageCache
         lock (_gate)
         {
             return _summaries[period];
+        }
+    }
+
+    public IReadOnlyList<UsageSnapshot> GetSnapshots(UsageStatsPeriod period)
+    {
+        lock (_gate)
+        {
+            return _snapshots[period];
         }
     }
 
@@ -94,6 +128,9 @@ public sealed class UsageCache
 
         Changed?.Invoke(this, EventArgs.Empty);
     }
+
+    private static IReadOnlyDictionary<UsageStatsPeriod, IReadOnlyList<UsageSnapshot>> CreateEmptySnapshots()
+        => Enum.GetValues<UsageStatsPeriod>().ToDictionary(period => period, _ => (IReadOnlyList<UsageSnapshot>)[]);
 
     private static IReadOnlyDictionary<UsageStatsPeriod, UsageSummary> CreateEmptySummaries()
         => Enum.GetValues<UsageStatsPeriod>().ToDictionary(period => period, _ => EmptySummary());

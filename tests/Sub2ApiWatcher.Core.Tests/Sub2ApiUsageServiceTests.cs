@@ -61,18 +61,8 @@ public sealed class Sub2ApiUsageServiceTests
     public async Task GetUsageSnapshotsAsync_MapsDirectAndSubscriptionUsage()
     {
         var service = CreateService(
-            (HttpMethod.Post, "https://sub2api.example/api/v1/admin/accounts/today-stats/batch",
-                """
-                {
-                  "code": 0,
-                  "message": "success",
-                  "data": {
-                    "stats": {
-                      "27": { "requests": 46, "tokens": 2100000, "cost": 2.65 }
-                    }
-                  }
-                }
-                """),
+            StatsResponse("2026-06-08", "2026-06-08", 25, 76, 6_300_000, 7.21m),
+            StatsResponse("2026-06-08", "2026-06-08", 27, 46, 2_100_000, 2.65m),
             (HttpMethod.Get, "https://sub2api.example/api/v1/admin/accounts/25/usage?timezone=Asia%2FHong_Kong",
                 """
                 {
@@ -103,13 +93,15 @@ public sealed class Sub2ApiUsageServiceTests
         var snapshots = await service.GetUsageSnapshotsAsync(
             Settings(),
             accounts,
+            UsageStatsPeriod.Today,
+            DateTimeOffset.Parse("2026-06-08T01:00:00Z"),
             snapshot => updates.Add(snapshot.Account.Id),
             CancellationToken.None);
 
         var plus = snapshots.Single(snapshot => snapshot.Account.Id == 25);
-        Assert.Equal(7.0m, plus.Cost);
-        Assert.Equal(7_600_000, plus.Tokens);
-        Assert.Equal(80, plus.Requests);
+        Assert.Equal(7.21m, plus.Cost);
+        Assert.Equal(6_300_000, plus.Tokens);
+        Assert.Equal(76, plus.Requests);
         Assert.Equal("5h", plus.Progress?.Label);
         Assert.Equal(35, plus.Progress?.Used);
         Assert.Equal(DateTimeOffset.Parse("2026-06-08T01:00:00Z"), plus.RefreshedAt);
@@ -131,6 +123,7 @@ public sealed class Sub2ApiUsageServiceTests
     public async Task GetUsageSnapshotsAsync_FallsBackToSevenDayWhenFiveHourMissing()
     {
         var service = CreateService(
+            StatsResponse("2026-06-08", "2026-06-08", 25, 688, 62_400_000, 71.09m),
             (HttpMethod.Get, "https://sub2api.example/api/v1/admin/accounts/25/usage?timezone=Asia%2FHong_Kong",
                 """
                 {
@@ -149,6 +142,8 @@ public sealed class Sub2ApiUsageServiceTests
         var snapshots = await service.GetUsageSnapshotsAsync(
             Settings(),
             [new Sub2ApiAccount(25, "Plus", "openai", "oauth", "active")],
+            UsageStatsPeriod.Today,
+            DateTimeOffset.Parse("2026-06-08T01:00:00Z"),
             null,
             CancellationToken.None);
 
@@ -161,11 +156,14 @@ public sealed class Sub2ApiUsageServiceTests
     [Fact]
     public async Task GetUsageSnapshotsAsync_ReturnsErrorForUnsupportedAccount()
     {
-        var service = CreateService();
+        var service = CreateService(
+            StatsResponse("2026-06-08", "2026-06-08", 99, 1, 2, 3m));
 
         var snapshots = await service.GetUsageSnapshotsAsync(
             Settings(),
             [new Sub2ApiAccount(99, "Unsupported", "anthropic", "apikey", "active")],
+            UsageStatsPeriod.Today,
+            DateTimeOffset.Parse("2026-06-08T01:00:00Z"),
             null,
             CancellationToken.None);
 
@@ -195,6 +193,7 @@ public sealed class Sub2ApiUsageServiceTests
         var stats = await service.GetUsageStatsAsync(
             Settings(),
             UsageStatsPeriod.Today,
+            null,
             DateTimeOffset.Parse("2026-06-08T01:00:00Z"),
             CancellationToken.None);
 
@@ -202,6 +201,24 @@ public sealed class Sub2ApiUsageServiceTests
         Assert.Equal(56.56611565m, stats.TotalCost);
         Assert.Equal(55_178_242, stats.TotalTokens);
         Assert.Equal(528, stats.TotalRequests);
+    }
+
+    [Fact]
+    public async Task GetUsageStatsAsync_IncludesAccountIdWhenProvided()
+    {
+        var service = CreateService(
+            StatsResponse("2026-06-08", "2026-06-08", 25, 76, 6_300_000, 7.21m));
+
+        var stats = await service.GetUsageStatsAsync(
+            Settings(),
+            UsageStatsPeriod.Today,
+            25,
+            DateTimeOffset.Parse("2026-06-08T01:00:00Z"),
+            CancellationToken.None);
+
+        Assert.Equal(7.21m, stats.TotalCost);
+        Assert.Equal(6_300_000, stats.TotalTokens);
+        Assert.Equal(76, stats.TotalRequests);
     }
 
     [Fact]
@@ -242,20 +259,46 @@ public sealed class Sub2ApiUsageServiceTests
         return new Sub2ApiUsageService(new HttpClient(handler));
     }
 
+    private static (HttpMethod Method, string Url, string Content) StatsResponse(
+        string startDate,
+        string endDate,
+        long accountId,
+        long requests,
+        long tokens,
+        decimal cost)
+        => (HttpMethod.Get,
+            $"https://sub2api.example/api/v1/admin/usage/stats?start_date={startDate}&end_date={endDate}&account_id={accountId}&timezone=Asia%2FHong_Kong",
+            StatsJson(requests, tokens, cost));
+
+    private static string StatsJson(long requests, long tokens, decimal cost)
+        => $$"""
+           {
+             "code": 0,
+             "message": "success",
+             "data": {
+               "total_requests": {{requests}},
+               "total_tokens": {{tokens}},
+               "total_cost": {{cost}}
+             }
+           }
+           """;
+
     private sealed class StubHttpMessageHandler : HttpMessageHandler
     {
-        private readonly Queue<(HttpMethod Method, string Url, string Content)> _responses;
+        private readonly List<(HttpMethod Method, string Url, string Content)> _responses;
 
         public StubHttpMessageHandler(IEnumerable<(HttpMethod Method, string Url, string Content)> responses)
         {
-            _responses = new Queue<(HttpMethod Method, string Url, string Content)>(responses);
+            _responses = responses.ToList();
         }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Assert.True(_responses.TryDequeue(out var response), $"Unexpected request: {request.Method} {request.RequestUri}");
-            Assert.Equal(response.Method, request.Method);
-            Assert.Equal(response.Url, request.RequestUri?.ToString());
+            var response = _responses.FirstOrDefault(item =>
+                item.Method == request.Method
+                && item.Url == request.RequestUri?.ToString());
+            Assert.NotEqual(default, response);
+            _responses.Remove(response);
             Assert.True(request.Headers.Contains("x-api-key"));
 
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)

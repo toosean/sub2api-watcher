@@ -44,6 +44,12 @@ public sealed partial class DetailsViewModel : ObservableObject
     private bool isRefreshing;
 
     [ObservableProperty]
+    private bool isSummaryLoading;
+
+    [ObservableProperty]
+    private double summaryValueOpacity = 1;
+
+    [ObservableProperty]
     private ThemeOption selectedThemeOption;
 
     [ObservableProperty]
@@ -141,6 +147,8 @@ public sealed partial class DetailsViewModel : ObservableObject
         ProgressPercent = Formatters.Percent(summary.OverallProgress?.Percentage ?? 0);
         LastRefresh = summary.LastRefreshedAt is null ? "Never" : $"{summary.LastRefreshedAt.Value.ToLocalTime():HH:mm}";
         LastError = _cache.LastError;
+        IsSummaryLoading = _cache.IsSummaryLoading;
+        SummaryValueOpacity = IsSummaryLoading ? 0.52 : 1;
 
         Accounts.Clear();
         foreach (var row in _cache.Snapshots.Select(snapshot => AccountUsageRow.FromSnapshot(snapshot, IsDarkTheme())))
@@ -195,6 +203,7 @@ public sealed partial class DetailsViewModel : ObservableObject
     partial void OnSelectedUsageRangeChanged(UsageRangeOption value)
     {
         _cache.SelectPeriod(value.Period);
+        _ = RefreshAsync();
     }
 
     private static void OpenPath(string path)

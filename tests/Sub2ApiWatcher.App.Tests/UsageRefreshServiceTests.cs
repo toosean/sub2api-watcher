@@ -1,5 +1,6 @@
 using System.Net;
 using Sub2ApiWatcher.App.Refresh;
+using Sub2ApiWatcher.App.Services.Theme;
 using Sub2ApiWatcher.App.Storage;
 using Sub2ApiWatcher.App.ViewModels;
 using Sub2ApiWatcher.Core.Sub2Api;
@@ -18,8 +19,9 @@ public sealed class UsageRefreshServiceTests
             new StaticSettingsStore(Settings()),
             CreateUsageService(
                 [
-                .. StatsResponses(),
+                GlobalStatsResponse(),
                 Response(HttpMethod.Get, AccountsUrl(), AccountsJson()),
+                AccountStatsResponse(25),
                 DeferredResponse(HttpMethod.Get, UsageUrl(25), usageResponse)
                 ]),
             new UsageAggregator(),
@@ -33,19 +35,12 @@ public sealed class UsageRefreshServiceTests
 
         var finishedSnapshot = Assert.Single(cache.Snapshots);
         Assert.Equal("OK", finishedSnapshot.Status);
-        Assert.Equal(7.0m, finishedSnapshot.Cost);
+        Assert.Equal(7.21m, finishedSnapshot.Cost);
+        Assert.Equal(6_300_000, finishedSnapshot.Tokens);
+        Assert.Equal(76, finishedSnapshot.Requests);
         Assert.Equal(10.00m, cache.Summary.TotalCost);
         Assert.Equal(1_000_000, cache.Summary.TotalTokens);
         Assert.Equal(100, cache.Summary.TotalRequests);
-
-        cache.SelectPeriod(UsageStatsPeriod.Month);
-        Assert.Equal(5.00m, cache.Summary.TotalCost);
-
-        cache.SelectPeriod(UsageStatsPeriod.Today);
-        var popup = new SummaryPopupViewModel(cache);
-        Assert.Equal("$2.50", popup.TotalCost);
-        Assert.Equal("250K", popup.TotalTokens);
-        Assert.Equal("25", popup.TotalRequests);
     }
 
     [Fact]
@@ -56,11 +51,13 @@ public sealed class UsageRefreshServiceTests
             new StaticSettingsStore(Settings()),
             CreateUsageService(
                 [
-                .. StatsResponses(),
+                GlobalStatsResponse(),
                 Response(HttpMethod.Get, AccountsUrl(), AccountsJson()),
+                AccountStatsResponse(25),
                 Response(HttpMethod.Get, UsageUrl(25), UsageJson()),
-                .. StatsResponses(),
+                GlobalStatsResponse(),
                 Response(HttpMethod.Get, AccountsUrl(), AccountsJson()),
+                AccountStatsResponse(25),
                 Response(HttpMethod.Get, UsageUrl(25), """{ "code": 500, "message": "failed", "data": null }""")
                 ]),
             new UsageAggregator(),
@@ -70,8 +67,8 @@ public sealed class UsageRefreshServiceTests
         await service.RefreshAsync(CancellationToken.None);
 
         var snapshot = Assert.Single(cache.Snapshots);
-        Assert.Equal(7.0m, snapshot.Cost);
-        Assert.Equal(7_600_000, snapshot.Tokens);
+        Assert.Equal(7.21m, snapshot.Cost);
+        Assert.Equal(6_300_000, snapshot.Tokens);
         Assert.Equal("Error", snapshot.Status);
         Assert.Contains("failed", snapshot.ErrorMessage);
         Assert.Equal(1, cache.Summary.FailedAccountCount);
@@ -86,10 +83,11 @@ public sealed class UsageRefreshServiceTests
             new StaticSettingsStore(Settings()),
             CreateUsageService(
                 [
-                .. StatsResponses(),
+                GlobalStatsResponse(),
                 Response(HttpMethod.Get, AccountsUrl(), AccountsJson()),
+                AccountStatsResponse(25),
                 Response(HttpMethod.Get, UsageUrl(25), UsageJson()),
-                .. StatsResponses(),
+                GlobalStatsResponse(),
                 Response(HttpMethod.Get, AccountsUrl(), """{ "code": 401, "message": "bad key", "data": null }""")
                 ]),
             new UsageAggregator(),
@@ -99,7 +97,7 @@ public sealed class UsageRefreshServiceTests
         await service.RefreshAsync(CancellationToken.None);
 
         var snapshot = Assert.Single(cache.Snapshots);
-        Assert.Equal(7.0m, snapshot.Cost);
+        Assert.Equal(7.21m, snapshot.Cost);
         Assert.Equal("OK", snapshot.Status);
         Assert.Contains("bad key", cache.LastError);
     }
@@ -112,11 +110,13 @@ public sealed class UsageRefreshServiceTests
             new StaticSettingsStore(Settings()),
             CreateUsageService(
                 [
-                .. StatsResponses(),
+                GlobalStatsResponse(),
                 Response(HttpMethod.Get, AccountsUrl(), AccountsJson()),
+                AccountStatsResponse(25),
                 Response(HttpMethod.Get, UsageUrl(25), UsageJson()),
-                .. StatsErrorResponses(),
+                GlobalStatsErrorResponse(),
                 Response(HttpMethod.Get, AccountsUrl(), AccountsJson()),
+                AccountStatsResponse(25),
                 Response(HttpMethod.Get, UsageUrl(25), UsageJson())
                 ]),
             new UsageAggregator(),
@@ -128,6 +128,98 @@ public sealed class UsageRefreshServiceTests
         Assert.Equal(10.00m, cache.Summary.TotalCost);
         Assert.Equal(1_000_000, cache.Summary.TotalTokens);
         Assert.Contains("All", cache.LastError);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_PreservesPreviousRowStatsWhenAccountStatsFails()
+    {
+        var cache = new UsageCache();
+        var service = new UsageRefreshService(
+            new StaticSettingsStore(Settings()),
+            CreateUsageService(
+                [
+                GlobalStatsResponse(),
+                Response(HttpMethod.Get, AccountsUrl(), AccountsJson()),
+                AccountStatsResponse(25),
+                Response(HttpMethod.Get, UsageUrl(25), UsageJson()),
+                GlobalStatsResponse(),
+                Response(HttpMethod.Get, AccountsUrl(), AccountsJson()),
+                AccountStatsErrorResponse(25)
+                ]),
+            new UsageAggregator(),
+            cache);
+
+        await service.RefreshAsync(CancellationToken.None);
+        await service.RefreshAsync(CancellationToken.None);
+
+        var snapshot = Assert.Single(cache.Snapshots);
+        Assert.Equal(7.21m, snapshot.Cost);
+        Assert.Equal(6_300_000, snapshot.Tokens);
+        Assert.Equal("Error", snapshot.Status);
+        Assert.Contains("stats failed", snapshot.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_ExposesSummaryLoadingAndPreservesPreviousSummary()
+    {
+        var globalStatsResponse = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cache = new UsageCache();
+        var service = new UsageRefreshService(
+            new StaticSettingsStore(Settings()),
+            CreateUsageService(
+                [
+                GlobalStatsResponse(),
+                Response(HttpMethod.Get, AccountsUrl(), AccountsJson()),
+                AccountStatsResponse(25),
+                Response(HttpMethod.Get, UsageUrl(25), UsageJson()),
+                DeferredResponse(HttpMethod.Get, StatsUrl(CurrentPeriodStartDate(), CurrentHongKongDate()), globalStatsResponse),
+                Response(HttpMethod.Get, AccountsUrl(), AccountsJson()),
+                AccountStatsResponse(25),
+                Response(HttpMethod.Get, UsageUrl(25), UsageJson())
+                ]),
+            new UsageAggregator(),
+            cache);
+
+        await service.RefreshAsync(CancellationToken.None);
+        var refreshTask = service.RefreshAsync(CancellationToken.None);
+
+        await WaitUntilAsync(() => cache.IsSummaryLoading);
+        Assert.Equal(10.00m, cache.Summary.TotalCost);
+
+        globalStatsResponse.SetResult(StatsJson(110, 1_100_000, 11.00m));
+        await refreshTask.WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.False(cache.IsSummaryLoading);
+        Assert.Equal(11.00m, cache.Summary.TotalCost);
+    }
+
+    [Fact]
+    public async Task DetailsViewModel_RefreshesImmediatelyWhenUsageRangeChanges()
+    {
+        var cache = new UsageCache();
+        var settingsStore = new StaticSettingsStore(Settings());
+        var service = new UsageRefreshService(
+            settingsStore,
+            CreateUsageService(
+                [
+                GlobalStatsResponse(UsageStatsPeriod.Today, 25, 250_000, 2.50m),
+                Response(HttpMethod.Get, AccountsUrl(), AccountsJson()),
+                AccountStatsResponse(25, UsageStatsPeriod.Today, 25, 250_000, 2.50m),
+                Response(HttpMethod.Get, UsageUrl(25), UsageJson())
+                ]),
+            new UsageAggregator(),
+            cache);
+        var viewModel = new DetailsViewModel(
+            cache,
+            service,
+            new ConfigPaths(),
+            settingsStore,
+            new AppThemeService(settingsStore));
+
+        viewModel.SelectedUsageRange = UsageRangeOption.Today;
+
+        await WaitUntilAsync(() => cache.Summary.TotalCost == 2.50m);
+        Assert.Equal(UsageStatsPeriod.Today, cache.SelectedPeriod);
     }
 
     private static Sub2ApiSettings Settings()
@@ -142,33 +234,48 @@ public sealed class UsageRefreshServiceTests
     private static string UsageUrl(long accountId)
         => $"https://sub2api.example/api/v1/admin/accounts/{accountId}/usage?timezone=Asia%2FHong_Kong";
 
-    private static StubResponse[] StatsResponses()
-    {
-        var today = CurrentHongKongDate();
-        return
-        [
-            Response(HttpMethod.Get, StatsUrl(new DateOnly(1970, 1, 1), today), StatsJson(100, 1_000_000, 10.00m)),
-            Response(HttpMethod.Get, StatsUrl(new DateOnly(today.Year, today.Month, 1), today), StatsJson(50, 500_000, 5.00m)),
-            Response(HttpMethod.Get, StatsUrl(today, today), StatsJson(25, 250_000, 2.50m))
-        ];
-    }
+    private static StubResponse GlobalStatsResponse(
+        UsageStatsPeriod period = UsageStatsPeriod.All,
+        long requests = 100,
+        long tokens = 1_000_000,
+        decimal cost = 10.00m)
+        => Response(HttpMethod.Get, StatsUrl(StartDate(period), CurrentHongKongDate()), StatsJson(requests, tokens, cost));
 
-    private static StubResponse[] StatsErrorResponses()
-    {
-        var today = CurrentHongKongDate();
-        return
-        [
-            Response(HttpMethod.Get, StatsUrl(new DateOnly(1970, 1, 1), today), """{ "code": 500, "message": "stats failed", "data": null }"""),
-            Response(HttpMethod.Get, StatsUrl(new DateOnly(today.Year, today.Month, 1), today), """{ "code": 500, "message": "stats failed", "data": null }"""),
-            Response(HttpMethod.Get, StatsUrl(today, today), """{ "code": 500, "message": "stats failed", "data": null }""")
-        ];
-    }
+    private static StubResponse GlobalStatsErrorResponse(UsageStatsPeriod period = UsageStatsPeriod.All)
+        => Response(HttpMethod.Get, StatsUrl(StartDate(period), CurrentHongKongDate()), """{ "code": 500, "message": "stats failed", "data": null }""");
+
+    private static StubResponse AccountStatsResponse(
+        long accountId,
+        UsageStatsPeriod period = UsageStatsPeriod.All,
+        long requests = 76,
+        long tokens = 6_300_000,
+        decimal cost = 7.21m)
+        => Response(HttpMethod.Get, StatsUrl(StartDate(period), CurrentHongKongDate(), accountId), StatsJson(requests, tokens, cost));
+
+    private static StubResponse AccountStatsErrorResponse(long accountId, UsageStatsPeriod period = UsageStatsPeriod.All)
+        => Response(HttpMethod.Get, StatsUrl(StartDate(period), CurrentHongKongDate(), accountId), """{ "code": 500, "message": "stats failed", "data": null }""");
 
     private static DateOnly CurrentHongKongDate()
         => DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).Date);
 
-    private static string StatsUrl(DateOnly startDate, DateOnly endDate)
-        => $"https://sub2api.example/api/v1/admin/usage/stats?start_date={startDate:yyyy-MM-dd}&end_date={endDate:yyyy-MM-dd}&timezone=Asia%2FHong_Kong";
+    private static DateOnly CurrentPeriodStartDate()
+        => StartDate(UsageStatsPeriod.All);
+
+    private static DateOnly StartDate(UsageStatsPeriod period)
+    {
+        var today = CurrentHongKongDate();
+        return period switch
+        {
+            UsageStatsPeriod.Today => today,
+            UsageStatsPeriod.Month => new DateOnly(today.Year, today.Month, 1),
+            _ => new DateOnly(1970, 1, 1)
+        };
+    }
+
+    private static string StatsUrl(DateOnly startDate, DateOnly endDate, long? accountId = null)
+        => $"https://sub2api.example/api/v1/admin/usage/stats?start_date={startDate:yyyy-MM-dd}&end_date={endDate:yyyy-MM-dd}"
+            + (accountId is null ? string.Empty : $"&account_id={accountId.Value}")
+            + "&timezone=Asia%2FHong_Kong";
 
     private static string AccountsJson()
         => """
