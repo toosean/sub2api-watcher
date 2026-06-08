@@ -65,6 +65,6 @@ public sealed class DetailsViewModelTests
             DateTimeOffset.UtcNow,
             "OK");
 
-    private static ApiAccount Account()
-        => new("one", "One", "sub2api", new AccountSecret("key"));
+    private static Sub2ApiAccount Account()
+        => new(1, "One", "openai", "oauth", "active");
 }

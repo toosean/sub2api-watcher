@@ -29,6 +29,17 @@
     <Style Selector="TextBlock.muted">
       <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
     </Style>
+    <Style Selector="Border.column-resizer">
+      <Setter Property="Width" Value="10" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Cursor" Value="SizeWestEast" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Border.column-resizer:pointerover">
+      <Setter Property="Background" Value="{DynamicResource BorderMutedBrush}" />
+      <Setter Property="Opacity" Value="0.55" />
+    </Style>
   </Window.Styles>
 
   <Grid RowDefinitions="120,128,*">
@@ -121,13 +132,13 @@
           <Grid ColumnSpacing="12">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="32" />
-              <ColumnDefinition Width="160" />
-              <ColumnDefinition Width="140" />
-              <ColumnDefinition Width="82" />
-              <ColumnDefinition Width="82" />
-              <ColumnDefinition Width="92" />
-              <ColumnDefinition Width="*" MinWidth="60" />
-              <ColumnDefinition Width="92" />
+              <ColumnDefinition Width="{Binding AccountColumnWidth}" MinWidth="90" />
+              <ColumnDefinition Width="{Binding ProviderColumnWidth}" MinWidth="90" />
+              <ColumnDefinition Width="{Binding CostColumnWidth}" MinWidth="70" />
+              <ColumnDefinition Width="{Binding TokensColumnWidth}" MinWidth="70" />
+              <ColumnDefinition Width="{Binding RequestsColumnWidth}" MinWidth="82" />
+              <ColumnDefinition Width="*" MinWidth="120" />
+              <ColumnDefinition Width="{Binding StatusColumnWidth}" MinWidth="82" />
             </Grid.ColumnDefinitions>
             <TextBlock Grid.Column="1" Text="Account" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
             <TextBlock Grid.Column="2" Text="Provider" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -136,6 +147,12 @@
             <TextBlock Grid.Column="5" Text="Requests" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Right" />
             <TextBlock Grid.Column="6" Text="Progress" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
             <TextBlock Grid.Column="7" Text="Status" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Border Grid.Column="1" Classes="column-resizer" Tag="Account" ToolTip.Tip="Drag to resize Account column" PointerPressed="ColumnResizer_OnPointerPressed" PointerMoved="ColumnResizer_OnPointerMoved" PointerReleased="ColumnResizer_OnPointerReleased" />
+            <Border Grid.Column="2" Classes="column-resizer" Tag="Provider" ToolTip.Tip="Drag to resize Provider column" PointerPressed="ColumnResizer_OnPointerPressed" PointerMoved="ColumnResizer_OnPointerMoved" PointerReleased="ColumnResizer_OnPointerReleased" />
+            <Border Grid.Column="3" Classes="column-resizer" Tag="Cost" ToolTip.Tip="Drag to resize Cost column" PointerPressed="ColumnResizer_OnPointerPressed" PointerMoved="ColumnResizer_OnPointerMoved" PointerReleased="ColumnResizer_OnPointerReleased" />
+            <Border Grid.Column="4" Classes="column-resizer" Tag="Tokens" ToolTip.Tip="Drag to resize Tokens column" PointerPressed="ColumnResizer_OnPointerPressed" PointerMoved="ColumnResizer_OnPointerMoved" PointerReleased="ColumnResizer_OnPointerReleased" />
+            <Border Grid.Column="5" Classes="column-resizer" Tag="Requests" ToolTip.Tip="Drag to resize Requests column" PointerPressed="ColumnResizer_OnPointerPressed" PointerMoved="ColumnResizer_OnPointerMoved" PointerReleased="ColumnResizer_OnPointerReleased" />
+            <Border Grid.Column="7" Classes="column-resizer" Tag="Status" ToolTip.Tip="Drag to resize Status column" PointerPressed="ColumnResizer_OnPointerPressed" PointerMoved="ColumnResizer_OnPointerMoved" PointerReleased="ColumnResizer_OnPointerReleased" />
           </Grid>
         </Border>
         <ListBox Grid.Row="1"
@@ -164,13 +181,13 @@
                 <Grid ColumnSpacing="12" ClipToBounds="True">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="32" />
-                    <ColumnDefinition Width="160" />
-                    <ColumnDefinition Width="140" />
-                    <ColumnDefinition Width="82" />
-                    <ColumnDefinition Width="82" />
-                    <ColumnDefinition Width="92" />
-                    <ColumnDefinition Width="*" MinWidth="60" />
-                    <ColumnDefinition Width="92" />
+                    <ColumnDefinition Width="{Binding $parent[Window].DataContext.AccountColumnWidth}" MinWidth="90" />
+                    <ColumnDefinition Width="{Binding $parent[Window].DataContext.ProviderColumnWidth}" MinWidth="90" />
+                    <ColumnDefinition Width="{Binding $parent[Window].DataContext.CostColumnWidth}" MinWidth="70" />
+                    <ColumnDefinition Width="{Binding $parent[Window].DataContext.TokensColumnWidth}" MinWidth="70" />
+                    <ColumnDefinition Width="{Binding $parent[Window].DataContext.RequestsColumnWidth}" MinWidth="82" />
+                    <ColumnDefinition Width="*" MinWidth="120" />
+                    <ColumnDefinition Width="{Binding $parent[Window].DataContext.StatusColumnWidth}" MinWidth="82" />
                   </Grid.ColumnDefinitions>
                   <Ellipse Width="10" Height="10" Fill="{Binding StateBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                   <TextBlock Grid.Column="1" Text="{Binding Account}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ClipToBounds="True" />

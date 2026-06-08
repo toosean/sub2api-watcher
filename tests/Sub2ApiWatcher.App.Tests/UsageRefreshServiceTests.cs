@@ -1,7 +1,7 @@
+using System.Net;
 using Sub2ApiWatcher.App.Refresh;
 using Sub2ApiWatcher.App.Storage;
-using Sub2ApiWatcher.Core.Accounts;
-using Sub2ApiWatcher.Core.Providers;
+using Sub2ApiWatcher.Core.Sub2Api;
 using Sub2ApiWatcher.Core.Usage;
 
 namespace Sub2ApiWatcher.App.Tests;
@@ -9,171 +9,175 @@ namespace Sub2ApiWatcher.App.Tests;
 public sealed class UsageRefreshServiceTests
 {
     [Fact]
-    public async Task RefreshAsync_PublishesLoadingSnapshotsBeforeProviderCompletes()
+    public async Task RefreshAsync_PublishesLoadingSnapshotsBeforeUsageCompletes()
     {
-        var account = new ApiAccount("one", "One", "test", new AccountSecret("key"));
+        var usageResponse = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var cache = new UsageCache();
-        var provider = new ControlledProvider();
         var service = new UsageRefreshService(
-            new StaticAccountStore(account),
-            new UsageProviderRegistry([provider]),
+            new StaticSettingsStore(Settings()),
+            CreateUsageService(
+                Response(HttpMethod.Get, AccountsUrl(), AccountsJson()),
+                DeferredResponse(HttpMethod.Get, UsageUrl(25), usageResponse)),
             new UsageAggregator(),
-            cache,
-            TimeSpan.FromMinutes(10));
+            cache);
 
         var refreshTask = service.RefreshAsync(CancellationToken.None);
-        await provider.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await WaitUntilAsync(() => cache.Snapshots.Count == 1 && cache.Snapshots[0].Status == "Loading");
 
-        var loadingSnapshot = Assert.Single(cache.Snapshots);
-        Assert.Equal("Loading", loadingSnapshot.Status);
-
-        provider.Complete.SetResult();
+        usageResponse.SetResult(UsageJson());
         await refreshTask.WaitAsync(TimeSpan.FromSeconds(2));
 
         var finishedSnapshot = Assert.Single(cache.Snapshots);
         Assert.Equal("OK", finishedSnapshot.Status);
+        Assert.Equal(7.0m, finishedSnapshot.Cost);
     }
 
     [Fact]
-    public async Task RefreshAsync_RefreshesAccountsInParallel()
+    public async Task RefreshAsync_PreservesPreviousSnapshotWhenAccountUsageFails()
     {
-        var first = new ApiAccount("one", "One", "test", new AccountSecret("key"));
-        var second = new ApiAccount("two", "Two", "test", new AccountSecret("key"));
         var cache = new UsageCache();
-        var provider = new CountingProvider();
         var service = new UsageRefreshService(
-            new StaticAccountStore(first, second),
-            new UsageProviderRegistry([provider]),
+            new StaticSettingsStore(Settings()),
+            CreateUsageService(
+                Response(HttpMethod.Get, AccountsUrl(), AccountsJson()),
+                Response(HttpMethod.Get, UsageUrl(25), UsageJson()),
+                Response(HttpMethod.Get, AccountsUrl(), AccountsJson()),
+                Response(HttpMethod.Get, UsageUrl(25), """{ "code": 500, "message": "failed", "data": null }""")),
             new UsageAggregator(),
-            cache,
-            TimeSpan.FromMinutes(10));
-
-        var refreshTask = service.RefreshAsync(CancellationToken.None);
-        await provider.BothStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
-
-        Assert.Equal(2, provider.StartedCount);
-
-        provider.Complete.SetResult();
-        await refreshTask.WaitAsync(TimeSpan.FromSeconds(2));
-    }
-
-    [Fact]
-    public async Task RefreshAsync_PreservesPreviousSnapshotWhenProviderFails()
-    {
-        var account = new ApiAccount("one", "One", "test", new AccountSecret("key"));
-        var cache = new UsageCache();
-        var provider = new ToggleProvider();
-        var service = new UsageRefreshService(
-            new StaticAccountStore(account),
-            new UsageProviderRegistry([provider]),
-            new UsageAggregator(),
-            cache,
-            TimeSpan.FromMinutes(10));
+            cache);
 
         await service.RefreshAsync(CancellationToken.None);
-        provider.ShouldFail = true;
         await service.RefreshAsync(CancellationToken.None);
 
         var snapshot = Assert.Single(cache.Snapshots);
-        Assert.Equal(12.34m, snapshot.Cost);
-        Assert.Equal(567, snapshot.Tokens);
+        Assert.Equal(7.0m, snapshot.Cost);
+        Assert.Equal(7_600_000, snapshot.Tokens);
         Assert.Equal("Error", snapshot.Status);
-        Assert.Equal("provider failed", snapshot.ErrorMessage);
+        Assert.Contains("failed", snapshot.ErrorMessage);
         Assert.Equal(1, cache.Summary.FailedAccountCount);
-        Assert.Contains("One", cache.LastError);
+        Assert.Contains("Plus", cache.LastError);
     }
 
-    private sealed class ToggleProvider : IUsageProvider
+    [Fact]
+    public async Task RefreshAsync_PreservesCacheWhenAccountsRequestFails()
     {
-        public string Id => "test";
+        var cache = new UsageCache();
+        var service = new UsageRefreshService(
+            new StaticSettingsStore(Settings()),
+            CreateUsageService(
+                Response(HttpMethod.Get, AccountsUrl(), AccountsJson()),
+                Response(HttpMethod.Get, UsageUrl(25), UsageJson()),
+                Response(HttpMethod.Get, AccountsUrl(), """{ "code": 401, "message": "bad key", "data": null }""")),
+            new UsageAggregator(),
+            cache);
 
-        public bool ShouldFail { get; set; }
+        await service.RefreshAsync(CancellationToken.None);
+        await service.RefreshAsync(CancellationToken.None);
 
-        public Task<UsageSnapshot> GetUsageAsync(ApiAccount account, CancellationToken cancellationToken)
+        var snapshot = Assert.Single(cache.Snapshots);
+        Assert.Equal(7.0m, snapshot.Cost);
+        Assert.Equal("OK", snapshot.Status);
+        Assert.Contains("bad key", cache.LastError);
+    }
+
+    private static Sub2ApiSettings Settings()
+        => new(new Uri("https://sub2api.example"), "admin-key", "Asia/Hong_Kong", 20, "five_hour");
+
+    private static Sub2ApiUsageService CreateUsageService(params StubResponse[] responses)
+        => new(new HttpClient(new StubHttpMessageHandler(responses)));
+
+    private static string AccountsUrl()
+        => "https://sub2api.example/api/v1/admin/accounts?page=1&page_size=20&platform=&type=&status=active&privacy_mode=&group=&search=&sort_by=schedulable&sort_order=desc&timezone=Asia%2FHong_Kong";
+
+    private static string UsageUrl(long accountId)
+        => $"https://sub2api.example/api/v1/admin/accounts/{accountId}/usage?timezone=Asia%2FHong_Kong";
+
+    private static string AccountsJson()
+        => """
+           {
+             "code": 0,
+             "message": "success",
+             "data": {
+               "items": [
+                 { "id": 25, "name": "Plus", "platform": "openai", "type": "oauth", "status": "active" }
+               ],
+               "pages": 1
+             }
+           }
+           """;
+
+    private static string UsageJson()
+        => """
+           {
+             "code": 0,
+             "message": "success",
+             "data": {
+               "updated_at": "2026-06-08T01:00:00Z",
+               "five_hour": {
+                 "utilization": 35,
+                 "resets_at": "2026-06-08T05:00:00Z",
+                 "window_stats": { "requests": 80, "tokens": 7600000, "cost": 7.0 }
+               }
+             }
+           }
+           """;
+
+    private static StubResponse Response(HttpMethod method, string url, string content)
+        => new(method, url, Task.FromResult(content));
+
+    private static StubResponse DeferredResponse(HttpMethod method, string url, TaskCompletionSource<string> content)
+        => new(method, url, content.Task);
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        while (!condition())
         {
-            if (ShouldFail)
+            await Task.Delay(10, timeout.Token);
+        }
+    }
+
+    private sealed class StaticSettingsStore : ISettingsStore
+    {
+        private AppSettings _settings;
+
+        public StaticSettingsStore(Sub2ApiSettings sub2ApiSettings)
+        {
+            _settings = new AppSettings(AppThemeMode.System, sub2ApiSettings, 5);
+        }
+
+        public Task<AppSettings> LoadAsync(CancellationToken cancellationToken)
+            => Task.FromResult(_settings);
+
+        public Task SaveAsync(AppSettings settings, CancellationToken cancellationToken)
+        {
+            _settings = settings;
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed record StubResponse(HttpMethod Method, string Url, Task<string> Content);
+
+    private sealed class StubHttpMessageHandler : HttpMessageHandler
+    {
+        private readonly Queue<StubResponse> _responses;
+
+        public StubHttpMessageHandler(IEnumerable<StubResponse> responses)
+        {
+            _responses = new Queue<StubResponse>(responses);
+        }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.True(_responses.TryDequeue(out var response), $"Unexpected request: {request.Method} {request.RequestUri}");
+            Assert.Equal(response.Method, request.Method);
+            Assert.Equal(response.Url, request.RequestUri?.ToString());
+            Assert.True(request.Headers.Contains("x-api-key"));
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                throw new InvalidOperationException("provider failed");
-            }
-
-            return Task.FromResult(new UsageSnapshot(
-                account,
-                12.34m,
-                567,
-                8,
-                new UsageProgress(12.34m, 30m, "$", UsageProgressKind.CreditBalance, UsagePeriod.None),
-                DateTimeOffset.UtcNow,
-                "OK"));
+                Content = new StringContent(await response.Content.WaitAsync(cancellationToken))
+            };
         }
     }
-
-    private sealed class ControlledProvider : IUsageProvider
-    {
-        public string Id => "test";
-
-        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public TaskCompletionSource Complete { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public async Task<UsageSnapshot> GetUsageAsync(ApiAccount account, CancellationToken cancellationToken)
-        {
-            Started.TrySetResult();
-            await Complete.Task.WaitAsync(cancellationToken);
-            return SuccessfulSnapshot(account);
-        }
-    }
-
-    private sealed class CountingProvider : IUsageProvider
-    {
-        private int _startedCount;
-
-        public string Id => "test";
-
-        public TaskCompletionSource BothStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public TaskCompletionSource Complete { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public int StartedCount => _startedCount;
-
-        public async Task<UsageSnapshot> GetUsageAsync(ApiAccount account, CancellationToken cancellationToken)
-        {
-            if (Interlocked.Increment(ref _startedCount) == 2)
-            {
-                BothStarted.TrySetResult();
-            }
-
-            await Complete.Task.WaitAsync(cancellationToken);
-            return SuccessfulSnapshot(account);
-        }
-    }
-
-    private sealed class StaticAccountStore : IAccountStore
-    {
-        private readonly IReadOnlyList<ApiAccount> _accounts;
-
-        public StaticAccountStore(params ApiAccount[] accounts)
-        {
-            _accounts = accounts;
-        }
-
-        public string AccountsFilePath => "accounts.yaml";
-
-        public string ConfigDirectoryPath => ".";
-
-        public Task<IReadOnlyList<ApiAccount>> LoadEnabledAccountsAsync(CancellationToken cancellationToken)
-            => Task.FromResult(_accounts);
-
-        public Task EnsureDefaultConfigAsync(CancellationToken cancellationToken)
-            => Task.CompletedTask;
-    }
-
-    private static UsageSnapshot SuccessfulSnapshot(ApiAccount account)
-        => new(
-            account,
-            12.34m,
-            567,
-            8,
-            new UsageProgress(12.34m, 30m, "$", UsageProgressKind.CreditBalance, UsagePeriod.None),
-            DateTimeOffset.UtcNow,
-            "OK");
 }

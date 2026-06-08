@@ -1,5 +1,6 @@
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
+using Sub2ApiWatcher.Core.Sub2Api;
 
 namespace Sub2ApiWatcher.App.Storage;
 
@@ -34,18 +35,76 @@ public sealed class YamlSettingsStore : ISettingsStore
 
         var yaml = await File.ReadAllTextAsync(SettingsFile, cancellationToken);
         var config = Deserializer.Deserialize<SettingsConfig>(yaml);
-        return config is null ? AppSettings.Default : new AppSettings(config.ThemeMode);
+        if (config is null)
+        {
+            return AppSettings.Default;
+        }
+
+        return new AppSettings(
+            config.ThemeMode,
+            config.Sub2Api.ToSettings(),
+            Math.Max(1, config.RefreshIntervalMinutes));
     }
 
     public async Task SaveAsync(AppSettings settings, CancellationToken cancellationToken)
     {
         _configPaths.EnsureDirectory();
-        var yaml = Serializer.Serialize(new SettingsConfig { ThemeMode = settings.ThemeMode });
+        var yaml = Serializer.Serialize(SettingsConfig.FromSettings(settings));
         await File.WriteAllTextAsync(SettingsFile, yaml, cancellationToken);
     }
 
     private sealed class SettingsConfig
     {
         public AppThemeMode ThemeMode { get; init; } = AppThemeMode.System;
+
+        public int RefreshIntervalMinutes { get; init; } = AppSettings.DefaultRefreshIntervalMinutes;
+
+        public Sub2ApiSettingsConfig Sub2Api { get; init; } = new();
+
+        public static SettingsConfig FromSettings(AppSettings settings)
+            => new()
+            {
+                ThemeMode = settings.ThemeMode,
+                RefreshIntervalMinutes = Math.Max(1, settings.RefreshIntervalMinutes),
+                Sub2Api = Sub2ApiSettingsConfig.FromSettings(settings.Sub2Api)
+            };
+    }
+
+    private sealed class Sub2ApiSettingsConfig
+    {
+        public string BaseUrl { get; init; } = Sub2ApiSettings.Default.BaseUrl.ToString();
+
+        public string AdminApiKey { get; init; } = string.Empty;
+
+        public string Timezone { get; init; } = Sub2ApiSettings.Default.Timezone;
+
+        public int PageSize { get; init; } = Sub2ApiSettings.Default.PageSize;
+
+        public string Window { get; init; } = Sub2ApiSettings.Default.Window;
+
+        public Sub2ApiSettings ToSettings()
+        {
+            var baseUrl = Uri.TryCreate(BaseUrl, UriKind.Absolute, out var uri)
+                ? uri
+                : Sub2ApiSettings.Default.BaseUrl;
+            var pageSize = PageSize > 0 ? PageSize : Sub2ApiSettings.Default.PageSize;
+
+            return new Sub2ApiSettings(
+                baseUrl,
+                AdminApiKey,
+                string.IsNullOrWhiteSpace(Timezone) ? Sub2ApiSettings.Default.Timezone : Timezone,
+                pageSize,
+                string.IsNullOrWhiteSpace(Window) ? Sub2ApiSettings.Default.Window : Window);
+        }
+
+        public static Sub2ApiSettingsConfig FromSettings(Sub2ApiSettings settings)
+            => new()
+            {
+                BaseUrl = settings.BaseUrl.ToString(),
+                AdminApiKey = settings.AdminApiKey,
+                Timezone = settings.Timezone,
+                PageSize = settings.PageSize,
+                Window = settings.Window
+            };
     }
 }

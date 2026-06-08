@@ -13,7 +13,7 @@ Windows tray desktop app for monitoring Sub2API usage across configured accounts
 
 ```text
 src/
-  Sub2ApiWatcher.Core/   account models, usage models, providers, aggregation
+  Sub2ApiWatcher.Core/   Sub2API account models, usage models, HTTP usage service, aggregation
   Sub2ApiWatcher.App/    Avalonia windows, tray service, config storage, refresh cache
 tests/
   Sub2ApiWatcher.Core.Tests/
@@ -35,56 +35,33 @@ The app starts in the Windows tray. Left-click the tray icon to open details. Ri
 dotnet test .\Sub2ApiWatcher.sln
 ```
 
-## Account Config
+## Configuration
 
-Accounts are loaded from:
-
-```text
-%AppData%\Sub2ApiWatcher\accounts.yaml
-```
-
-If the file is missing, the app creates a mock configuration:
-
-```yaml
-accounts:
-  - id: mock-primary
-    name: Mock Primary
-    providerId: mock
-    apiKey: dev-key-1
-    enabled: true
-```
-
-The first version intentionally does not manage accounts in the UI. Edit the YAML file and restart the app to change accounts.
-
-## Theme
-
-The app defaults to the system theme. You can switch between System, Light, and Dark from the details window header. The preference is saved to:
+The app loads Sub2API connection settings and theme preferences from:
 
 ```text
 %AppData%\Sub2ApiWatcher\settings.yaml
 ```
 
-## Provider Integration
+If the file is missing, the app creates a default configuration:
 
-Usage providers implement `IUsageProvider` in `Sub2ApiWatcher.Core.Providers`. A provider returns a `UsageSnapshot` containing cost, tokens, requests, optional progress data, status, and refresh time. Register new providers in `App.axaml.cs` alongside `MockUsageProvider`.
+```yaml
+themeMode: System
+refreshIntervalMinutes: 5
+sub2Api:
+  baseUrl: https://sub2api.mingji.me/
+  adminApiKey: ""
+  timezone: Asia/Hong_Kong
+  pageSize: 20
+  window: five_hour
+```
+
+Set `sub2Api.adminApiKey` to a Sub2API admin API key. Accounts are loaded from Sub2API directly.
+
+## Theme
+
+The app defaults to the system theme. You can switch between System, Light, and Dark from the details window header.
 
 ### Sub2API Provider
 
-Sub2API accounts use the admin API key and match remote accounts by exact `name`:
-
-```yaml
-accounts:
-  - id: sub2api-plus
-    name: OpenAI Plus
-    providerId: sub2api
-    apiKey: <admin-api-key>
-    enabled: true
-    options:
-      baseUrl: https://sub2api.mingji.me
-      accountName: Lethanhcon.gquoc01@gmail.com
-      timezone: Asia/Hong_Kong
-      usageMode: auto
-      window: five_hour
-```
-
-For `openai` `apikey` accounts, the provider reads direct billing stats. For `openai` `oauth` accounts, it reads subscription window stats and defaults to the `five_hour` window.
+The app requests active accounts from the Sub2API admin accounts endpoint and automatically follows all pages. For `openai` `apikey` accounts, it reads direct billing stats with the batch today-stats endpoint. For `openai` `oauth` accounts, it reads subscription window stats and defaults to the `five_hour` window with a `seven_day` fallback.

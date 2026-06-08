@@ -49,9 +49,6 @@ public sealed class WindowsTrayService : ITrayService
             new WinFormsTrayMenuItem("Refresh", () => Dispatcher.UIThread.Post(async () => await _trayMenuFactory.RefreshAsync())),
             new WinFormsTrayMenuItem("Open Details", () => Dispatcher.UIThread.Post(_trayMenuFactory.OpenDetails)),
             WinFormsTrayMenuItem.Separator,
-            new WinFormsTrayMenuItem("Open Config File", () => Dispatcher.UIThread.Post(_trayMenuFactory.OpenConfigFile)),
-            new WinFormsTrayMenuItem("Open Config Folder", () => Dispatcher.UIThread.Post(_trayMenuFactory.OpenConfigFolder)),
-            WinFormsTrayMenuItem.Separator,
             new WinFormsTrayMenuItem("Quit", () => Dispatcher.UIThread.Post(_trayMenuFactory.Quit))
         ]);
     }

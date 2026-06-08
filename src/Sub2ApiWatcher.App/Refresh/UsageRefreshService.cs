@@ -1,33 +1,30 @@
 using Sub2ApiWatcher.App.Storage;
 using Sub2ApiWatcher.Core.Accounts;
-using Sub2ApiWatcher.Core.Providers;
+using Sub2ApiWatcher.Core.Sub2Api;
 using Sub2ApiWatcher.Core.Usage;
 
 namespace Sub2ApiWatcher.App.Refresh;
 
 public sealed class UsageRefreshService : IDisposable
 {
-    private readonly IAccountStore _accountStore;
-    private readonly UsageProviderRegistry _providerRegistry;
+    private readonly ISettingsStore _settingsStore;
+    private readonly Sub2ApiUsageService _usageService;
     private readonly UsageAggregator _aggregator;
     private readonly UsageCache _cache;
-    private readonly TimeSpan _refreshInterval;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
     private CancellationTokenSource? _timerCancellation;
     private Task? _timerTask;
 
     public UsageRefreshService(
-        IAccountStore accountStore,
-        UsageProviderRegistry providerRegistry,
+        ISettingsStore settingsStore,
+        Sub2ApiUsageService usageService,
         UsageAggregator aggregator,
-        UsageCache cache,
-        TimeSpan? refreshInterval = null)
+        UsageCache cache)
     {
-        _accountStore = accountStore;
-        _providerRegistry = providerRegistry;
+        _settingsStore = settingsStore;
+        _usageService = usageService;
         _aggregator = aggregator;
         _cache = cache;
-        _refreshInterval = refreshInterval ?? TimeSpan.FromMinutes(5);
     }
 
     public void Start()
@@ -50,10 +47,12 @@ public sealed class UsageRefreshService : IDisposable
 
         try
         {
-            IReadOnlyList<ApiAccount> accounts;
+            AppSettings settings;
+            IReadOnlyList<Sub2ApiAccount> accounts;
             try
             {
-                accounts = await _accountStore.LoadEnabledAccountsAsync(cancellationToken);
+                settings = await _settingsStore.LoadAsync(cancellationToken);
+                accounts = await _usageService.GetActiveAccountsAsync(settings.Sub2Api, cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -65,39 +64,42 @@ public sealed class UsageRefreshService : IDisposable
             var snapshotsByAccountId = accounts.ToDictionary(
                 account => account.Id,
                 account => LoadingSnapshot(account, existing.GetValueOrDefault(account.Id)));
-            var errorsByAccountId = new Dictionary<string, string>();
+            var errorsByAccountId = new Dictionary<long, string>();
             var updateGate = new object();
 
             Publish();
 
-            var refreshTasks = accounts.Select(RefreshAccountAsync).ToArray();
-            await Task.WhenAll(refreshTasks);
-
-            async Task RefreshAccountAsync(ApiAccount account)
+            try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                try
-                {
-                    var provider = _providerRegistry.GetRequired(account.ProviderId);
-                    var snapshot = await provider.GetUsageAsync(account, cancellationToken);
-                    lock (updateGate)
+                var snapshots = await _usageService.GetUsageSnapshotsAsync(
+                    settings.Sub2Api,
+                    accounts,
+                    snapshot =>
                     {
-                        snapshotsByAccountId[account.Id] = snapshot;
-                        errorsByAccountId.Remove(account.Id);
-                    }
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                        lock (updateGate)
+                        {
+                            snapshotsByAccountId[snapshot.Account.Id] = PreservePreviousOnFailure(snapshot);
+                            UpdateError(snapshot);
+                        }
+
+                        Publish();
+                    },
+                    cancellationToken);
+
+                lock (updateGate)
                 {
-                    lock (updateGate)
+                    foreach (var snapshot in snapshots)
                     {
-                        errorsByAccountId[account.Id] = $"{account.Name}: {ex.Message}";
-                        snapshotsByAccountId[account.Id] = existing.TryGetValue(account.Id, out var previous)
-                        ? previous with { Status = "Error", ErrorMessage = ex.Message }
-                        : FailedSnapshot(account, ex.Message);
+                        snapshotsByAccountId[snapshot.Account.Id] = PreservePreviousOnFailure(snapshot);
+                        UpdateError(snapshot);
                     }
                 }
 
                 Publish();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _cache.Update(_cache.Snapshots, _cache.Summary, ex.Message);
             }
 
             void Publish()
@@ -115,6 +117,22 @@ public sealed class UsageRefreshService : IDisposable
                 var summary = _aggregator.Aggregate(snapshots);
                 _cache.Update(snapshots, summary, lastError);
             }
+
+            UsageSnapshot PreservePreviousOnFailure(UsageSnapshot snapshot)
+                => snapshot.IsSuccess || !existing.TryGetValue(snapshot.Account.Id, out var previous)
+                    ? snapshot
+                    : previous with { Status = "Error", ErrorMessage = snapshot.ErrorMessage };
+
+            void UpdateError(UsageSnapshot snapshot)
+            {
+                if (snapshot.IsSuccess)
+                {
+                    errorsByAccountId.Remove(snapshot.Account.Id);
+                    return;
+                }
+
+                errorsByAccountId[snapshot.Account.Id] = $"{snapshot.Account.Name}: {snapshot.ErrorMessage}";
+            }
         }
         finally
         {
@@ -126,17 +144,15 @@ public sealed class UsageRefreshService : IDisposable
     {
         await RefreshAsync(cancellationToken);
 
-        using var timer = new PeriodicTimer(_refreshInterval);
-        while (await timer.WaitForNextTickAsync(cancellationToken))
+        while (!cancellationToken.IsCancellationRequested)
         {
+            var settings = await _settingsStore.LoadAsync(cancellationToken);
+            await Task.Delay(settings.RefreshInterval, cancellationToken);
             await RefreshAsync(cancellationToken);
         }
     }
 
-    private static UsageSnapshot FailedSnapshot(ApiAccount account, string errorMessage)
-        => new(account, 0, 0, 0, null, DateTimeOffset.UtcNow, "Error", errorMessage);
-
-    private static UsageSnapshot LoadingSnapshot(ApiAccount account, UsageSnapshot? previous)
+    private static UsageSnapshot LoadingSnapshot(Sub2ApiAccount account, UsageSnapshot? previous)
         => previous is null
             ? new UsageSnapshot(account, 0, 0, 0, null, DateTimeOffset.UtcNow, "Loading")
             : previous with { Status = "Loading", ErrorMessage = null };

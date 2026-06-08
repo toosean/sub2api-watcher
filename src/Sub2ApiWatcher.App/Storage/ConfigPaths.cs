@@ -8,13 +8,10 @@ public sealed class ConfigPaths
     {
         var root = appDataPath ?? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         ConfigDirectory = Path.Combine(root, CurrentDirectoryName);
-        AccountsFile = Path.Combine(ConfigDirectory, "accounts.yaml");
         SettingsFile = Path.Combine(ConfigDirectory, "settings.yaml");
     }
 
     public string ConfigDirectory { get; }
-
-    public string AccountsFile { get; }
 
     public string SettingsFile { get; }
 

@@ -11,8 +11,8 @@ public sealed class UsageAggregatorTests
         var now = DateTimeOffset.UtcNow;
         var snapshots = new[]
         {
-            Snapshot("one", 10.50m, 100, 5, Progress(10, 20), now),
-            Snapshot("two", 5.25m, 200, 7, Progress(5, 10), now.AddMinutes(1), "Error", "failed")
+            Snapshot(1, 10.50m, 100, 5, Progress(10, 20), now),
+            Snapshot(2, 5.25m, 200, 7, Progress(5, 10), now.AddMinutes(1), "Error", "failed")
         };
 
         var summary = new UsageAggregator().Aggregate(snapshots);
@@ -30,8 +30,8 @@ public sealed class UsageAggregatorTests
     {
         var snapshots = new[]
         {
-            Snapshot("one", 1, 0, 0, Progress(15, 30), DateTimeOffset.UtcNow),
-            Snapshot("two", 1, 0, 0, Progress(10, 20), DateTimeOffset.UtcNow)
+            Snapshot(1, 1, 0, 0, Progress(15, 30), DateTimeOffset.UtcNow),
+            Snapshot(2, 1, 0, 0, Progress(10, 20), DateTimeOffset.UtcNow)
         };
 
         var summary = new UsageAggregator().Aggregate(snapshots);
@@ -47,8 +47,8 @@ public sealed class UsageAggregatorTests
     {
         var snapshots = new[]
         {
-            Snapshot("one", 3, 100, 1, null, DateTimeOffset.UtcNow),
-            Snapshot("two", 4, 200, 2, Progress(5, 10), DateTimeOffset.UtcNow)
+            Snapshot(1, 3, 100, 1, null, DateTimeOffset.UtcNow),
+            Snapshot(2, 4, 200, 2, Progress(5, 10), DateTimeOffset.UtcNow)
         };
 
         var summary = new UsageAggregator().Aggregate(snapshots);
@@ -65,7 +65,7 @@ public sealed class UsageAggregatorTests
         var snapshots = new[]
         {
             new UsageSnapshot(
-                new ApiAccount("one", "one", "mock", new AccountSecret("key")),
+                new Sub2ApiAccount(1, "one", "openai", "apikey", "active"),
                 1,
                 0,
                 0,
@@ -87,7 +87,7 @@ public sealed class UsageAggregatorTests
     }
 
     private static UsageSnapshot Snapshot(
-        string id,
+        long id,
         decimal cost,
         long tokens,
         long requests,
@@ -96,7 +96,7 @@ public sealed class UsageAggregatorTests
         string status = "OK",
         string? error = null)
         => new(
-            new ApiAccount(id, id, "mock", new AccountSecret("key")),
+            new Sub2ApiAccount(id, id.ToString(), "openai", "apikey", "active"),
             cost,
             tokens,
             requests,

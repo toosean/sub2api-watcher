@@ -1,24 +1,20 @@
 using Avalonia.Controls;
 using Sub2ApiWatcher.App.Refresh;
-using Sub2ApiWatcher.App.Storage;
 
 namespace Sub2ApiWatcher.App.Services.Tray;
 
 public sealed class TrayMenuFactory
 {
     private readonly UsageRefreshService _refreshService;
-    private readonly IAccountStore _accountStore;
     private readonly Action _openDetails;
     private readonly Action _quit;
 
     public TrayMenuFactory(
         UsageRefreshService refreshService,
-        IAccountStore accountStore,
         Action openDetails,
         Action quit)
     {
         _refreshService = refreshService;
-        _accountStore = accountStore;
         _openDetails = openDetails;
         _quit = quit;
     }
@@ -29,9 +25,6 @@ public sealed class TrayMenuFactory
         menu.Items.Add(Item("Refresh", RefreshAsync));
         menu.Items.Add(Item("Open Details", OpenDetails));
         menu.Items.Add(new NativeMenuItemSeparator());
-        menu.Items.Add(Item("Open Config File", OpenConfigFile));
-        menu.Items.Add(Item("Open Config Folder", OpenConfigFolder));
-        menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(Item("Quit", Quit));
         return menu;
     }
@@ -41,12 +34,6 @@ public sealed class TrayMenuFactory
 
     public void OpenDetails()
         => _openDetails();
-
-    public void OpenConfigFile()
-        => OpenPath(_accountStore.AccountsFilePath);
-
-    public void OpenConfigFolder()
-        => OpenPath(_accountStore.ConfigDirectoryPath);
 
     public void Quit()
         => _quit();
@@ -65,12 +52,4 @@ public sealed class TrayMenuFactory
         return item;
     }
 
-    private static void OpenPath(string path)
-    {
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-        {
-            FileName = path,
-            UseShellExecute = true
-        });
-    }
 }

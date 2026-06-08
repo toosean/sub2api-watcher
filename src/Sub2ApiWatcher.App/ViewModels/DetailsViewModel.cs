@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Avalonia.Controls;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -14,7 +15,7 @@ public sealed partial class DetailsViewModel : ObservableObject
 {
     private readonly UsageCache _cache;
     private readonly UsageRefreshService _refreshService;
-    private readonly IAccountStore _accountStore;
+    private readonly ConfigPaths _configPaths;
     private readonly AppThemeService _themeService;
 
     [ObservableProperty]
@@ -47,15 +48,33 @@ public sealed partial class DetailsViewModel : ObservableObject
     [ObservableProperty]
     private string currentThemeLabel = "System";
 
+    [ObservableProperty]
+    private GridLength accountColumnWidth = new(160);
+
+    [ObservableProperty]
+    private GridLength providerColumnWidth = new(140);
+
+    [ObservableProperty]
+    private GridLength costColumnWidth = new(82);
+
+    [ObservableProperty]
+    private GridLength tokensColumnWidth = new(82);
+
+    [ObservableProperty]
+    private GridLength requestsColumnWidth = new(92);
+
+    [ObservableProperty]
+    private GridLength statusColumnWidth = new(92);
+
     public DetailsViewModel(
         UsageCache cache,
         UsageRefreshService refreshService,
-        IAccountStore accountStore,
+        ConfigPaths configPaths,
         AppThemeService themeService)
     {
         _cache = cache;
         _refreshService = refreshService;
-        _accountStore = accountStore;
+        _configPaths = configPaths;
         _themeService = themeService;
         selectedThemeOption = ThemeOptions.First(option => option.Mode == _themeService.CurrentMode);
         currentThemeLabel = selectedThemeOption.Label;
@@ -81,9 +100,9 @@ public sealed partial class DetailsViewModel : ObservableObject
         new(AppThemeMode.Dark, "Dark")
     ];
 
-    public string AccountsFilePath => _accountStore.AccountsFilePath;
+    public string SettingsFilePath => _configPaths.SettingsFile;
 
-    public string ConfigDirectoryPath => _accountStore.ConfigDirectoryPath;
+    public string ConfigDirectoryPath => _configPaths.ConfigDirectory;
 
     [RelayCommand]
     public async Task RefreshAsync()
@@ -119,12 +138,50 @@ public sealed partial class DetailsViewModel : ObservableObject
 
     public void OpenConfigFile()
     {
-        OpenPath(AccountsFilePath);
+        OpenPath(SettingsFilePath);
     }
 
     public void OpenConfigFolder()
     {
         OpenPath(ConfigDirectoryPath);
+    }
+
+    public double GetResizableColumnWidth(string column)
+        => column switch
+        {
+            "Account" => AccountColumnWidth.Value,
+            "Provider" => ProviderColumnWidth.Value,
+            "Cost" => CostColumnWidth.Value,
+            "Tokens" => TokensColumnWidth.Value,
+            "Requests" => RequestsColumnWidth.Value,
+            "Status" => StatusColumnWidth.Value,
+            _ => 0
+        };
+
+    public void SetResizableColumnWidth(string column, double width)
+    {
+        var next = new GridLength(Math.Max(MinWidthFor(column), width));
+        switch (column)
+        {
+            case "Account":
+                AccountColumnWidth = next;
+                break;
+            case "Provider":
+                ProviderColumnWidth = next;
+                break;
+            case "Cost":
+                CostColumnWidth = next;
+                break;
+            case "Tokens":
+                TokensColumnWidth = next;
+                break;
+            case "Requests":
+                RequestsColumnWidth = next;
+                break;
+            case "Status":
+                StatusColumnWidth = next;
+                break;
+        }
     }
 
     [RelayCommand]
@@ -161,6 +218,18 @@ public sealed partial class DetailsViewModel : ObservableObject
             AppThemeMode.Dark => true,
             AppThemeMode.Light => false,
             _ => Avalonia.Application.Current?.ActualThemeVariant == ThemeVariant.Dark
+        };
+
+    private static double MinWidthFor(string column)
+        => column switch
+        {
+            "Account" => 90,
+            "Provider" => 90,
+            "Cost" => 70,
+            "Tokens" => 70,
+            "Requests" => 82,
+            "Status" => 82,
+            _ => 60
         };
 }
 
@@ -205,7 +274,7 @@ public sealed record AccountUsageRow(
         return new AccountUsageRow(
             brush,
             snapshot.Account.Name,
-            ProviderLabel(snapshot.Account.ProviderId),
+            "Sub2API",
             Formatters.Money(snapshot.Cost),
             Formatters.Tokens(snapshot.Tokens),
             Formatters.Count(snapshot.Requests),
@@ -232,9 +301,6 @@ public sealed record AccountUsageRow(
                 brush))
             .ToList();
     }
-
-    private static string ProviderLabel(string providerId)
-        => providerId.Equals("mock", StringComparison.OrdinalIgnoreCase) ? "Mock Provider" : providerId;
 
     private static string StatusColorFor(string statusClass, bool isDarkTheme, string part)
         => (statusClass, isDarkTheme, part) switch

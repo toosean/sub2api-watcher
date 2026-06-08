@@ -26,7 +26,8 @@ public sealed partial class AppThemeService : ObservableObject
     public async Task SetThemeModeAsync(AppThemeMode mode, CancellationToken cancellationToken)
     {
         Apply(mode);
-        await _settingsStore.SaveAsync(new AppSettings(mode), cancellationToken);
+        var settings = await _settingsStore.LoadAsync(cancellationToken);
+        await _settingsStore.SaveAsync(settings.WithThemeMode(mode), cancellationToken);
     }
 
     private void Apply(AppThemeMode mode)

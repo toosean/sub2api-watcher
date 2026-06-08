@@ -8,7 +8,7 @@ using Sub2ApiWatcher.App.Services.Theme;
 using Sub2ApiWatcher.App.Storage;
 using Sub2ApiWatcher.App.ViewModels;
 using Sub2ApiWatcher.App.Views;
-using Sub2ApiWatcher.Core.Providers;
+using Sub2ApiWatcher.Core.Sub2Api;
 using Sub2ApiWatcher.Core.Usage;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -66,15 +66,11 @@ public partial class App : Avalonia.Application
         var services = new ServiceCollection();
 
         services.AddSingleton(new ConfigPaths());
-        services.AddSingleton<IAccountStore, YamlAccountStore>();
         services.AddSingleton<ISettingsStore, YamlSettingsStore>();
         services.AddSingleton<AppThemeService>();
         services.AddSingleton<UsageCache>();
         services.AddSingleton<UsageAggregator>();
-        services.AddSingleton<IUsageProvider, MockUsageProvider>();
-        services.AddHttpClient<Sub2ApiUsageProvider>();
-        services.AddSingleton<IUsageProvider>(provider => provider.GetRequiredService<Sub2ApiUsageProvider>());
-        services.AddSingleton<UsageProviderRegistry>();
+        services.AddHttpClient<Sub2ApiUsageService>();
         services.AddSingleton<UsageRefreshService>();
         services.AddSingleton<SummaryPopupViewModel>();
         services.AddTransient<DetailsViewModel>();
@@ -86,7 +82,6 @@ public partial class App : Avalonia.Application
         services.AddSingleton<TrayWindowPositioner>();
         services.AddSingleton(provider => new TrayMenuFactory(
             provider.GetRequiredService<UsageRefreshService>(),
-            provider.GetRequiredService<IAccountStore>(),
             () => provider.GetRequiredService<WindowsTrayService>().OpenDetails(),
             () => desktop.Shutdown()));
         services.AddSingleton<WindowsTrayService>();
