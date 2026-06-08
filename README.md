@@ -1,6 +1,6 @@
-# LLM API Usage
+# Sub2API Watcher
 
-Windows tray desktop app for monitoring LLM API usage across configured accounts.
+Windows tray desktop app for monitoring Sub2API usage across configured accounts.
 
 ## Tech Stack
 
@@ -13,18 +13,18 @@ Windows tray desktop app for monitoring LLM API usage across configured accounts
 
 ```text
 src/
-  LlmApiUsage.Core/   account models, usage models, providers, aggregation
-  LlmApiUsage.App/    Avalonia windows, tray service, config storage, refresh cache
+  Sub2ApiWatcher.Core/   account models, usage models, providers, aggregation
+  Sub2ApiWatcher.App/    Avalonia windows, tray service, config storage, refresh cache
 tests/
-  LlmApiUsage.Core.Tests/
-  LlmApiUsage.App.Tests/
+  Sub2ApiWatcher.Core.Tests/
+  Sub2ApiWatcher.App.Tests/
 ```
 
 ## Run
 
 ```powershell
-dotnet restore .\LlmApiUsage.sln
-dotnet run --project .\src\LlmApiUsage.App\LlmApiUsage.App.csproj
+dotnet restore .\Sub2ApiWatcher.sln
+dotnet run --project .\src\Sub2ApiWatcher.App\Sub2ApiWatcher.App.csproj
 ```
 
 The app starts in the Windows tray. Left-click the tray icon to open details. Right-click it for refresh, config, and quit actions.
@@ -32,7 +32,7 @@ The app starts in the Windows tray. Left-click the tray icon to open details. Ri
 ## Test
 
 ```powershell
-dotnet test .\LlmApiUsage.sln
+dotnet test .\Sub2ApiWatcher.sln
 ```
 
 ## Account Config
@@ -40,7 +40,7 @@ dotnet test .\LlmApiUsage.sln
 Accounts are loaded from:
 
 ```text
-%AppData%\LlmApiUsage\accounts.yaml
+%AppData%\Sub2ApiWatcher\accounts.yaml
 ```
 
 If the file is missing, the app creates a mock configuration:
@@ -61,12 +61,12 @@ The first version intentionally does not manage accounts in the UI. Edit the YAM
 The app defaults to the system theme. You can switch between System, Light, and Dark from the details window header. The preference is saved to:
 
 ```text
-%AppData%\LlmApiUsage\settings.yaml
+%AppData%\Sub2ApiWatcher\settings.yaml
 ```
 
 ## Provider Integration
 
-Usage providers implement `IUsageProvider` in `LlmApiUsage.Core.Providers`. A provider returns a `UsageSnapshot` containing cost, tokens, requests, optional progress data, status, and refresh time. Register new providers in `App.axaml.cs` alongside `MockUsageProvider`.
+Usage providers implement `IUsageProvider` in `Sub2ApiWatcher.Core.Providers`. A provider returns a `UsageSnapshot` containing cost, tokens, requests, optional progress data, status, and refresh time. Register new providers in `App.axaml.cs` alongside `MockUsageProvider`.
 
 ### Sub2API Provider
 

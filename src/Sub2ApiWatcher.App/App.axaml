@@ -1,0 +1,66 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Sub2ApiWatcher.App.App"
+             RequestedThemeVariant="Default">
+
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#f4f7fb" />
+                    <SolidColorBrush x:Key="HeaderBackgroundBrush" Color="#eef3f8" />
+                    <SolidColorBrush x:Key="FooterBackgroundBrush" Color="#eef3f8" />
+                    <SolidColorBrush x:Key="SurfaceBrush" Color="#ffffff" />
+                    <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="#f7fafc" />
+                    <SolidColorBrush x:Key="CardBrush" Color="#ffffff" />
+                    <SolidColorBrush x:Key="TableHeaderBrush" Color="#edf3f7" />
+                    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#0f172a" />
+                    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#526070" />
+                    <SolidColorBrush x:Key="BorderMutedBrush" Color="#cfd8e3" />
+                    <SolidColorBrush x:Key="DividerBrush" Color="#d8e0e9" />
+                    <SolidColorBrush x:Key="ButtonBackgroundBrush" Color="#ffffff" />
+                    <SolidColorBrush x:Key="ListHoverBrush" Color="#e8f1f7" />
+                    <SolidColorBrush x:Key="ListSelectedBrush" Color="#dce9f2" />
+                    <SolidColorBrush x:Key="ProgressTrackBrush" Color="#d7e0e8" />
+                    <SolidColorBrush x:Key="MoneyIconBackgroundBrush" Color="#dcfce7" />
+                    <SolidColorBrush x:Key="MoneyAccentBrush" Color="#16a34a" />
+                    <SolidColorBrush x:Key="TokenIconBackgroundBrush" Color="#dbeafe" />
+                    <SolidColorBrush x:Key="TokenAccentBrush" Color="#2563eb" />
+                    <SolidColorBrush x:Key="RequestIconBackgroundBrush" Color="#ede9fe" />
+                    <SolidColorBrush x:Key="RequestAccentBrush" Color="#7c3aed" />
+                    <SolidColorBrush x:Key="ProgressIconBackgroundBrush" Color="#ccfbf1" />
+                    <SolidColorBrush x:Key="ProgressAccentBrush" Color="#0faca0" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#0d1417" />
+                    <SolidColorBrush x:Key="HeaderBackgroundBrush" Color="#10181b" />
+                    <SolidColorBrush x:Key="FooterBackgroundBrush" Color="#10181b" />
+                    <SolidColorBrush x:Key="SurfaceBrush" Color="#10181b" />
+                    <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="#182126" />
+                    <SolidColorBrush x:Key="CardBrush" Color="#182126" />
+                    <SolidColorBrush x:Key="TableHeaderBrush" Color="#1a2328" />
+                    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#f8fafc" />
+                    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#a8b3bd" />
+                    <SolidColorBrush x:Key="BorderMutedBrush" Color="#3a444b" />
+                    <SolidColorBrush x:Key="DividerBrush" Color="#2a343a" />
+                    <SolidColorBrush x:Key="ButtonBackgroundBrush" Color="#20282d" />
+                    <SolidColorBrush x:Key="ListHoverBrush" Color="#162025" />
+                    <SolidColorBrush x:Key="ListSelectedBrush" Color="#18252b" />
+                    <SolidColorBrush x:Key="ProgressTrackBrush" Color="#303a40" />
+                    <SolidColorBrush x:Key="MoneyIconBackgroundBrush" Color="#173f28" />
+                    <SolidColorBrush x:Key="MoneyAccentBrush" Color="#76e08e" />
+                    <SolidColorBrush x:Key="TokenIconBackgroundBrush" Color="#12334b" />
+                    <SolidColorBrush x:Key="TokenAccentBrush" Color="#55a7ff" />
+                    <SolidColorBrush x:Key="RequestIconBackgroundBrush" Color="#32204a" />
+                    <SolidColorBrush x:Key="RequestAccentBrush" Color="#aa7cff" />
+                    <SolidColorBrush x:Key="ProgressIconBackgroundBrush" Color="#123f3c" />
+                    <SolidColorBrush x:Key="ProgressAccentBrush" Color="#3dd6c9" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+
+    <Application.Styles>
+        <FluentTheme />
+    </Application.Styles>
+</Application>
