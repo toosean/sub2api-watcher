@@ -16,6 +16,7 @@ public sealed partial class DetailsViewModel : ObservableObject
     private readonly UsageCache _cache;
     private readonly UsageRefreshService _refreshService;
     private readonly ConfigPaths _configPaths;
+    private readonly ISettingsStore _settingsStore;
     private readonly AppThemeService _themeService;
 
     [ObservableProperty]
@@ -49,6 +50,9 @@ public sealed partial class DetailsViewModel : ObservableObject
     private string currentThemeLabel = "System";
 
     [ObservableProperty]
+    private UsageRangeOption selectedUsageRange = UsageRangeOption.All;
+
+    [ObservableProperty]
     private GridLength accountColumnWidth = new(160);
 
     [ObservableProperty]
@@ -70,11 +74,13 @@ public sealed partial class DetailsViewModel : ObservableObject
         UsageCache cache,
         UsageRefreshService refreshService,
         ConfigPaths configPaths,
+        ISettingsStore settingsStore,
         AppThemeService themeService)
     {
         _cache = cache;
         _refreshService = refreshService;
         _configPaths = configPaths;
+        _settingsStore = settingsStore;
         _themeService = themeService;
         selectedThemeOption = ThemeOptions.First(option => option.Mode == _themeService.CurrentMode);
         currentThemeLabel = selectedThemeOption.Label;
@@ -98,6 +104,13 @@ public sealed partial class DetailsViewModel : ObservableObject
         new(AppThemeMode.System, "System"),
         new(AppThemeMode.Light, "Light"),
         new(AppThemeMode.Dark, "Dark")
+    ];
+
+    public IReadOnlyList<UsageRangeOption> UsageRangeOptions { get; } =
+    [
+        UsageRangeOption.All,
+        UsageRangeOption.Month,
+        UsageRangeOption.Today
     ];
 
     public string SettingsFilePath => _configPaths.SettingsFile;
@@ -146,41 +159,17 @@ public sealed partial class DetailsViewModel : ObservableObject
         OpenPath(ConfigDirectoryPath);
     }
 
-    public double GetResizableColumnWidth(string column)
-        => column switch
-        {
-            "Account" => AccountColumnWidth.Value,
-            "Provider" => ProviderColumnWidth.Value,
-            "Cost" => CostColumnWidth.Value,
-            "Tokens" => TokensColumnWidth.Value,
-            "Requests" => RequestsColumnWidth.Value,
-            "Status" => StatusColumnWidth.Value,
-            _ => 0
-        };
-
-    public void SetResizableColumnWidth(string column, double width)
+    [RelayCommand]
+    public async Task OpenSub2ApiAsync()
     {
-        var next = new GridLength(Math.Max(MinWidthFor(column), width));
-        switch (column)
+        try
         {
-            case "Account":
-                AccountColumnWidth = next;
-                break;
-            case "Provider":
-                ProviderColumnWidth = next;
-                break;
-            case "Cost":
-                CostColumnWidth = next;
-                break;
-            case "Tokens":
-                TokensColumnWidth = next;
-                break;
-            case "Requests":
-                RequestsColumnWidth = next;
-                break;
-            case "Status":
-                StatusColumnWidth = next;
-                break;
+            var settings = await _settingsStore.LoadAsync(CancellationToken.None);
+            OpenPath(settings.Sub2Api.BaseUrl.ToString());
+        }
+        catch (Exception ex)
+        {
+            LastError = ex.Message;
         }
     }
 
@@ -203,6 +192,11 @@ public sealed partial class DetailsViewModel : ObservableObject
         _ = _themeService.SetThemeModeAsync(value.Mode, CancellationToken.None);
     }
 
+    partial void OnSelectedUsageRangeChanged(UsageRangeOption value)
+    {
+        _cache.SelectPeriod(value.Period);
+    }
+
     private static void OpenPath(string path)
     {
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
@@ -220,20 +214,18 @@ public sealed partial class DetailsViewModel : ObservableObject
             _ => Avalonia.Application.Current?.ActualThemeVariant == ThemeVariant.Dark
         };
 
-    private static double MinWidthFor(string column)
-        => column switch
-        {
-            "Account" => 90,
-            "Provider" => 90,
-            "Cost" => 70,
-            "Tokens" => 70,
-            "Requests" => 82,
-            "Status" => 82,
-            _ => 60
-        };
 }
 
 public sealed record ThemeOption(AppThemeMode Mode, string Label);
+
+public sealed record UsageRangeOption(UsageStatsPeriod Period, string Key, string Label)
+{
+    public static UsageRangeOption All { get; } = new(UsageStatsPeriod.All, "all", "All");
+
+    public static UsageRangeOption Month { get; } = new(UsageStatsPeriod.Month, "month", "Month");
+
+    public static UsageRangeOption Today { get; } = new(UsageStatsPeriod.Today, "today", "Today");
+}
 
 public sealed record AccountUsageRow(
     string StateBrush,

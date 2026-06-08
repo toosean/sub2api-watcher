@@ -6,7 +6,8 @@ public sealed class UsageCache
 {
     private readonly object _gate = new();
     private IReadOnlyList<UsageSnapshot> _snapshots = [];
-    private UsageSummary _summary = new(0, 0, 0, null, 0, 0, null);
+    private IReadOnlyDictionary<UsageStatsPeriod, UsageSummary> _summaries = CreateEmptySummaries();
+    private UsageStatsPeriod _selectedPeriod = UsageStatsPeriod.All;
 
     public IReadOnlyList<UsageSnapshot> Snapshots
     {
@@ -25,7 +26,18 @@ public sealed class UsageCache
         {
             lock (_gate)
             {
-                return _summary;
+                return _summaries[_selectedPeriod];
+            }
+        }
+    }
+
+    public UsageStatsPeriod SelectedPeriod
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _selectedPeriod;
             }
         }
     }
@@ -35,14 +47,57 @@ public sealed class UsageCache
     public event EventHandler? Changed;
 
     public void Update(IReadOnlyList<UsageSnapshot> snapshots, UsageSummary summary, string? lastError)
+        => Update(
+            snapshots,
+            Enum.GetValues<UsageStatsPeriod>().ToDictionary(period => period, _ => summary),
+            lastError);
+
+    public void Update(
+        IReadOnlyList<UsageSnapshot> snapshots,
+        IReadOnlyDictionary<UsageStatsPeriod, UsageSummary> summaries,
+        string? lastError)
     {
         lock (_gate)
         {
             _snapshots = snapshots;
-            _summary = summary;
+            _summaries = Enum.GetValues<UsageStatsPeriod>()
+                .ToDictionary(
+                    period => period,
+                    period => summaries.TryGetValue(period, out var summary)
+                        ? summary
+                        : EmptySummary());
             LastError = lastError;
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
     }
+
+    public UsageSummary GetSummary(UsageStatsPeriod period)
+    {
+        lock (_gate)
+        {
+            return _summaries[period];
+        }
+    }
+
+    public void SelectPeriod(UsageStatsPeriod period)
+    {
+        lock (_gate)
+        {
+            if (_selectedPeriod == period)
+            {
+                return;
+            }
+
+            _selectedPeriod = period;
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static IReadOnlyDictionary<UsageStatsPeriod, UsageSummary> CreateEmptySummaries()
+        => Enum.GetValues<UsageStatsPeriod>().ToDictionary(period => period, _ => EmptySummary());
+
+    private static UsageSummary EmptySummary()
+        => new(0, 0, 0, null, 0, 0, null);
 }

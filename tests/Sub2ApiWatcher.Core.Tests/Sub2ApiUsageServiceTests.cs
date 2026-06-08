@@ -1,6 +1,7 @@
 using System.Net;
 using Sub2ApiWatcher.Core.Accounts;
 using Sub2ApiWatcher.Core.Sub2Api;
+using Sub2ApiWatcher.Core.Usage;
 
 namespace Sub2ApiWatcher.Core.Tests;
 
@@ -172,6 +173,51 @@ public sealed class Sub2ApiUsageServiceTests
         Assert.False(snapshot.IsSuccess);
         Assert.Equal("Error", snapshot.Status);
         Assert.Contains("not supported", snapshot.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task GetUsageStatsAsync_RequestsDateRangeAndMapsTotals()
+    {
+        var service = CreateService(
+            (HttpMethod.Get, "https://sub2api.example/api/v1/admin/usage/stats?start_date=2026-06-08&end_date=2026-06-08&timezone=Asia%2FHong_Kong",
+                """
+                {
+                  "code": 0,
+                  "message": "success",
+                  "data": {
+                    "total_requests": 528,
+                    "total_tokens": 55178242,
+                    "total_cost": 56.56611565
+                  }
+                }
+                """));
+
+        var stats = await service.GetUsageStatsAsync(
+            Settings(),
+            UsageStatsPeriod.Today,
+            DateTimeOffset.Parse("2026-06-08T01:00:00Z"),
+            CancellationToken.None);
+
+        Assert.Equal(UsageStatsPeriod.Today, stats.Period);
+        Assert.Equal(56.56611565m, stats.TotalCost);
+        Assert.Equal(55_178_242, stats.TotalTokens);
+        Assert.Equal(528, stats.TotalRequests);
+    }
+
+    [Fact]
+    public void GetUsageStatsDateRange_UsesCurrentDateInConfiguredTimezone()
+    {
+        var utcNow = DateTimeOffset.Parse("2026-06-07T18:30:00Z");
+
+        Assert.Equal(
+            new UsageStatsDateRange(new DateOnly(1970, 1, 1), new DateOnly(2026, 6, 8)),
+            Sub2ApiUsageService.GetUsageStatsDateRange(UsageStatsPeriod.All, "Asia/Hong_Kong", utcNow));
+        Assert.Equal(
+            new UsageStatsDateRange(new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 8)),
+            Sub2ApiUsageService.GetUsageStatsDateRange(UsageStatsPeriod.Month, "Asia/Hong_Kong", utcNow));
+        Assert.Equal(
+            new UsageStatsDateRange(new DateOnly(2026, 6, 8), new DateOnly(2026, 6, 8)),
+            Sub2ApiUsageService.GetUsageStatsDateRange(UsageStatsPeriod.Today, "Asia/Hong_Kong", utcNow));
     }
 
     [Fact]

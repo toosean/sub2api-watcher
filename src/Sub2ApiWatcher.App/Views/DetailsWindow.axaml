@@ -29,45 +29,125 @@
     <Style Selector="TextBlock.muted">
       <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
     </Style>
-    <Style Selector="Border.column-resizer">
-      <Setter Property="Width" Value="10" />
+    <Style Selector="ListBox.period-tabs">
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Cursor" Value="SizeWestEast" />
-      <Setter Property="HorizontalAlignment" Value="Right" />
-      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
     </Style>
-    <Style Selector="Border.column-resizer:pointerover">
-      <Setter Property="Background" Value="{DynamicResource BorderMutedBrush}" />
-      <Setter Property="Opacity" Value="0.55" />
+    <Style Selector="ListBox.period-tabs ListBoxItem">
+      <Setter Property="MinWidth" Value="56" />
+      <Setter Property="Height" Value="26" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ListBox.period-tabs ListBoxItem:pointerover">
+      <Setter Property="Background" Value="{DynamicResource ListHoverBrush}" />
+    </Style>
+    <Style Selector="ListBox.period-tabs ListBoxItem:selected">
+      <Setter Property="Background" Value="{DynamicResource ListSelectedBrush}" />
+    </Style>
+    <Style Selector="ListBox.period-tabs ListBoxItem TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="ListBox.period-tabs ListBoxItem:selected TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="GridSplitter.column-resizer">
+      <Setter Property="Width" Value="8" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="ResizeDirection" Value="Columns" />
+      <Setter Property="ResizeBehavior" Value="PreviousAndNext" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Grid Background="{TemplateBinding Background}">
+            <Border Width="1"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Stretch"
+                    Margin="0,10"
+                    CornerRadius="1"
+                    Background="{DynamicResource SplitterLineBrush}"
+                    Opacity="0.58" />
+          </Grid>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="GridSplitter.column-resizer:pointerover">
+      <Setter Property="Background" Value="{DynamicResource SplitterHoverBrush}" />
+    </Style>
+    <Style Selector="GridSplitter.column-resizer:pointerover Border">
+      <Setter Property="Width" Value="2" />
+      <Setter Property="Background" Value="{DynamicResource SplitterAccentBrush}" />
+      <Setter Property="Opacity" Value="0.82" />
     </Style>
   </Window.Styles>
 
   <Grid RowDefinitions="120,128,*">
     <Border Grid.Row="0" Background="{DynamicResource HeaderBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1">
-      <Grid Margin="20,0" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="14" VerticalAlignment="Center">
+      <Grid Margin="20,0" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="14" VerticalAlignment="Center">
         <StackPanel VerticalAlignment="Center" Spacing="6">
           <TextBlock Text="Sub2API Watcher" FontSize="26" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
           <TextBlock Text="{Binding LastRefresh, StringFormat='Last refresh: {0}'}" FontSize="14" Classes="muted" />
+          <Border Width="170"
+                  Height="28"
+                  Background="{DynamicResource SurfaceElevatedBrush}"
+                  BorderBrush="{DynamicResource BorderMutedBrush}"
+                  BorderThickness="1"
+                  CornerRadius="5"
+                  ClipToBounds="True"
+                  HorizontalAlignment="Left"
+                  Margin="0,0,0,0"
+                  Opacity="0.96">
+            <ListBox Classes="period-tabs"
+                     ItemsSource="{Binding UsageRangeOptions}"
+                     SelectedItem="{Binding SelectedUsageRange, Mode=TwoWay}"
+                     SelectionMode="Single">
+              <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </ListBox.ItemsPanel>
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding Label}"
+                             HorizontalAlignment="Center"
+                             VerticalAlignment="Center" />
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Border>
         </StackPanel>
-        <Button Grid.Column="2" Classes="toolbar" Command="{Binding CycleThemeCommand}" ToolTip.Tip="Switch theme">
+        <Button Grid.Column="2" Classes="toolbar" Command="{Binding OpenSub2ApiCommand}" ToolTip.Tip="Open configured Sub2API address">
+          <StackPanel Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <TextBlock Text="🌐" FontSize="26" HorizontalAlignment="Center" />
+            <TextBlock Text="Sub2API" FontSize="12" HorizontalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Column="3" Classes="toolbar" Command="{Binding CycleThemeCommand}" ToolTip.Tip="Switch theme">
           <StackPanel Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
             <TextBlock Text="◐" FontSize="26" HorizontalAlignment="Center" />
             <TextBlock Text="{Binding CurrentThemeLabel}" FontSize="13" HorizontalAlignment="Center" />
           </StackPanel>
         </Button>
-        <Button Grid.Column="3" Classes="toolbar" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh usage">
+        <Button Grid.Column="4" Classes="toolbar" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh usage">
           <StackPanel Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
             <TextBlock Text="↻" FontSize="28" HorizontalAlignment="Center" />
             <TextBlock Text="Refresh" FontSize="13" HorizontalAlignment="Center" />
           </StackPanel>
         </Button>
-        <Button Grid.Column="4" Classes="toolbar" Click="OpenConfigFile_OnClick" ToolTip.Tip="Open config file">
+        <Button Grid.Column="5" Classes="toolbar" Click="OpenConfigFile_OnClick" ToolTip.Tip="Open config file">
           <StackPanel Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
             <TextBlock Text="🗎" FontSize="25" HorizontalAlignment="Center" />
             <TextBlock Text="Config" FontSize="13" HorizontalAlignment="Center" />
           </StackPanel>
         </Button>
-        <Button Grid.Column="5" Classes="toolbar" Click="Quit_OnClick" ToolTip.Tip="Quit">
+        <Button Grid.Column="6" Classes="toolbar" Click="Quit_OnClick" ToolTip.Tip="Quit">
           <StackPanel Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
             <TextBlock Text="⏻" FontSize="28" HorizontalAlignment="Center" />
             <TextBlock Text="Quit" FontSize="13" HorizontalAlignment="Center" />
@@ -129,30 +209,36 @@
     <Border Grid.Row="2" Margin="20,12,20,20" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderMutedBrush}" BorderThickness="1" CornerRadius="6" ClipToBounds="True">
       <Grid RowDefinitions="48,*">
         <Border Background="{DynamicResource TableHeaderBrush}" CornerRadius="6,6,0,0">
-          <Grid ColumnSpacing="12">
+          <Grid>
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="32" />
-              <ColumnDefinition Width="{Binding AccountColumnWidth}" MinWidth="90" />
-              <ColumnDefinition Width="{Binding ProviderColumnWidth}" MinWidth="90" />
-              <ColumnDefinition Width="{Binding CostColumnWidth}" MinWidth="70" />
-              <ColumnDefinition Width="{Binding TokensColumnWidth}" MinWidth="70" />
-              <ColumnDefinition Width="{Binding RequestsColumnWidth}" MinWidth="82" />
+              <ColumnDefinition Width="{Binding AccountColumnWidth, Mode=TwoWay}" MinWidth="90" />
+              <ColumnDefinition Width="8" />
+              <ColumnDefinition Width="{Binding ProviderColumnWidth, Mode=TwoWay}" MinWidth="90" />
+              <ColumnDefinition Width="8" />
+              <ColumnDefinition Width="{Binding CostColumnWidth, Mode=TwoWay}" MinWidth="70" />
+              <ColumnDefinition Width="8" />
+              <ColumnDefinition Width="{Binding TokensColumnWidth, Mode=TwoWay}" MinWidth="70" />
+              <ColumnDefinition Width="8" />
+              <ColumnDefinition Width="{Binding RequestsColumnWidth, Mode=TwoWay}" MinWidth="82" />
+              <ColumnDefinition Width="8" />
               <ColumnDefinition Width="*" MinWidth="120" />
-              <ColumnDefinition Width="{Binding StatusColumnWidth}" MinWidth="82" />
+              <ColumnDefinition Width="8" />
+              <ColumnDefinition Width="{Binding StatusColumnWidth, Mode=TwoWay}" MinWidth="82" />
             </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="1" Text="Account" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="2" Text="Provider" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="3" Text="Cost" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Right" />
-            <TextBlock Grid.Column="4" Text="Tokens" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Right" />
-            <TextBlock Grid.Column="5" Text="Requests" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Right" />
-            <TextBlock Grid.Column="6" Text="Progress" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="7" Text="Status" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <Border Grid.Column="1" Classes="column-resizer" Tag="Account" ToolTip.Tip="Drag to resize Account column" PointerPressed="ColumnResizer_OnPointerPressed" PointerMoved="ColumnResizer_OnPointerMoved" PointerReleased="ColumnResizer_OnPointerReleased" />
-            <Border Grid.Column="2" Classes="column-resizer" Tag="Provider" ToolTip.Tip="Drag to resize Provider column" PointerPressed="ColumnResizer_OnPointerPressed" PointerMoved="ColumnResizer_OnPointerMoved" PointerReleased="ColumnResizer_OnPointerReleased" />
-            <Border Grid.Column="3" Classes="column-resizer" Tag="Cost" ToolTip.Tip="Drag to resize Cost column" PointerPressed="ColumnResizer_OnPointerPressed" PointerMoved="ColumnResizer_OnPointerMoved" PointerReleased="ColumnResizer_OnPointerReleased" />
-            <Border Grid.Column="4" Classes="column-resizer" Tag="Tokens" ToolTip.Tip="Drag to resize Tokens column" PointerPressed="ColumnResizer_OnPointerPressed" PointerMoved="ColumnResizer_OnPointerMoved" PointerReleased="ColumnResizer_OnPointerReleased" />
-            <Border Grid.Column="5" Classes="column-resizer" Tag="Requests" ToolTip.Tip="Drag to resize Requests column" PointerPressed="ColumnResizer_OnPointerPressed" PointerMoved="ColumnResizer_OnPointerMoved" PointerReleased="ColumnResizer_OnPointerReleased" />
-            <Border Grid.Column="7" Classes="column-resizer" Tag="Status" ToolTip.Tip="Drag to resize Status column" PointerPressed="ColumnResizer_OnPointerPressed" PointerMoved="ColumnResizer_OnPointerMoved" PointerReleased="ColumnResizer_OnPointerReleased" />
+            <TextBlock Grid.Column="1" Margin="12,0" Text="Account" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <GridSplitter Grid.Column="2" Classes="column-resizer" ToolTip.Tip="Drag to resize columns" />
+            <TextBlock Grid.Column="3" Margin="12,0" Text="Provider" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <GridSplitter Grid.Column="4" Classes="column-resizer" ToolTip.Tip="Drag to resize columns" />
+            <TextBlock Grid.Column="5" Margin="12,0" Text="Cost" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Right" />
+            <GridSplitter Grid.Column="6" Classes="column-resizer" ToolTip.Tip="Drag to resize columns" />
+            <TextBlock Grid.Column="7" Margin="12,0" Text="Tokens" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Right" />
+            <GridSplitter Grid.Column="8" Classes="column-resizer" ToolTip.Tip="Drag to resize columns" />
+            <TextBlock Grid.Column="9" Margin="12,0" Text="Requests" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Right" />
+            <GridSplitter Grid.Column="10" Classes="column-resizer" ToolTip.Tip="Drag to resize columns" />
+            <TextBlock Grid.Column="11" Margin="12,0" Text="Progress" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <GridSplitter Grid.Column="12" Classes="column-resizer" ToolTip.Tip="Drag to resize columns" />
+            <TextBlock Grid.Column="13" Margin="12,0" Text="Status" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
           </Grid>
         </Border>
         <ListBox Grid.Row="1"
@@ -178,24 +264,30 @@
           <ListBox.ItemTemplate>
             <DataTemplate>
               <Border MinHeight="54" Padding="0,8">
-                <Grid ColumnSpacing="12" ClipToBounds="True">
+                <Grid ClipToBounds="True">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="32" />
                     <ColumnDefinition Width="{Binding $parent[Window].DataContext.AccountColumnWidth}" MinWidth="90" />
+                    <ColumnDefinition Width="8" />
                     <ColumnDefinition Width="{Binding $parent[Window].DataContext.ProviderColumnWidth}" MinWidth="90" />
+                    <ColumnDefinition Width="8" />
                     <ColumnDefinition Width="{Binding $parent[Window].DataContext.CostColumnWidth}" MinWidth="70" />
+                    <ColumnDefinition Width="8" />
                     <ColumnDefinition Width="{Binding $parent[Window].DataContext.TokensColumnWidth}" MinWidth="70" />
+                    <ColumnDefinition Width="8" />
                     <ColumnDefinition Width="{Binding $parent[Window].DataContext.RequestsColumnWidth}" MinWidth="82" />
+                    <ColumnDefinition Width="8" />
                     <ColumnDefinition Width="*" MinWidth="120" />
+                    <ColumnDefinition Width="8" />
                     <ColumnDefinition Width="{Binding $parent[Window].DataContext.StatusColumnWidth}" MinWidth="82" />
                   </Grid.ColumnDefinitions>
                   <Ellipse Width="10" Height="10" Fill="{Binding StateBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="1" Text="{Binding Account}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ClipToBounds="True" />
-                  <TextBlock Grid.Column="2" Text="{Binding Provider}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ClipToBounds="True" />
-                  <TextBlock Grid.Column="3" Text="{Binding Cost}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" ClipToBounds="True" />
-                  <TextBlock Grid.Column="4" Text="{Binding Tokens}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" ClipToBounds="True" />
-                  <TextBlock Grid.Column="5" Text="{Binding Requests}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" ClipToBounds="True" />
-                  <ItemsControl Grid.Column="6" ItemsSource="{Binding ProgressRows}" VerticalAlignment="Center" ClipToBounds="True">
+                  <TextBlock Grid.Column="1" Margin="12,0" Text="{Binding Account}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ClipToBounds="True" />
+                  <TextBlock Grid.Column="3" Margin="12,0" Text="{Binding Provider}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ClipToBounds="True" />
+                  <TextBlock Grid.Column="5" Margin="12,0" Text="{Binding Cost}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" ClipToBounds="True" />
+                  <TextBlock Grid.Column="7" Margin="12,0" Text="{Binding Tokens}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" ClipToBounds="True" />
+                  <TextBlock Grid.Column="9" Margin="12,0" Text="{Binding Requests}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" ClipToBounds="True" />
+                  <ItemsControl Grid.Column="11" Margin="12,0" ItemsSource="{Binding ProgressRows}" VerticalAlignment="Center" ClipToBounds="True">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate>
                         <Grid ColumnDefinitions="28,*,42" ColumnSpacing="8" Height="18" ClipToBounds="True">
@@ -206,7 +298,7 @@
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
-                  <Border Grid.Column="7" MinWidth="76" Height="30" Background="{Binding StatusBackground}" BorderBrush="{Binding StatusBorder}" BorderThickness="1" CornerRadius="5" HorizontalAlignment="Left" VerticalAlignment="Center">
+                  <Border Grid.Column="13" Margin="12,0" MinWidth="76" Height="30" Background="{Binding StatusBackground}" BorderBrush="{Binding StatusBorder}" BorderThickness="1" CornerRadius="5" HorizontalAlignment="Left" VerticalAlignment="Center">
                     <TextBlock Text="{Binding Status}" Foreground="{Binding StatusForeground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                   </Border>
                 </Grid>

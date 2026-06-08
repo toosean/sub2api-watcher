@@ -18,6 +18,9 @@
                     <SolidColorBrush x:Key="TextSecondaryBrush" Color="#526070" />
                     <SolidColorBrush x:Key="BorderMutedBrush" Color="#cfd8e3" />
                     <SolidColorBrush x:Key="DividerBrush" Color="#d8e0e9" />
+                    <SolidColorBrush x:Key="SplitterLineBrush" Color="#aab7c5" />
+                    <SolidColorBrush x:Key="SplitterHoverBrush" Color="#e8eef5" />
+                    <SolidColorBrush x:Key="SplitterAccentBrush" Color="#3b82f6" />
                     <SolidColorBrush x:Key="ButtonBackgroundBrush" Color="#ffffff" />
                     <SolidColorBrush x:Key="ListHoverBrush" Color="#e8f1f7" />
                     <SolidColorBrush x:Key="ListSelectedBrush" Color="#dce9f2" />
@@ -43,6 +46,9 @@
                     <SolidColorBrush x:Key="TextSecondaryBrush" Color="#a8b3bd" />
                     <SolidColorBrush x:Key="BorderMutedBrush" Color="#3a444b" />
                     <SolidColorBrush x:Key="DividerBrush" Color="#2a343a" />
+                    <SolidColorBrush x:Key="SplitterLineBrush" Color="#5b6770" />
+                    <SolidColorBrush x:Key="SplitterHoverBrush" Color="#23313a" />
+                    <SolidColorBrush x:Key="SplitterAccentBrush" Color="#3dd6c9" />
                     <SolidColorBrush x:Key="ButtonBackgroundBrush" Color="#20282d" />
                     <SolidColorBrush x:Key="ListHoverBrush" Color="#162025" />
                     <SolidColorBrush x:Key="ListSelectedBrush" Color="#18252b" />

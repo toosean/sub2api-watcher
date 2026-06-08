@@ -44,6 +44,53 @@ public sealed class Sub2ApiUsageService
         return accounts;
     }
 
+    public Task<UsageStatsTotals> GetUsageStatsAsync(
+        Sub2ApiSettings settings,
+        UsageStatsPeriod period,
+        CancellationToken cancellationToken)
+        => GetUsageStatsAsync(settings, period, DateTimeOffset.UtcNow, cancellationToken);
+
+    public async Task<UsageStatsTotals> GetUsageStatsAsync(
+        Sub2ApiSettings settings,
+        UsageStatsPeriod period,
+        DateTimeOffset utcNow,
+        CancellationToken cancellationToken)
+    {
+        ValidateSettings(settings);
+
+        var range = GetUsageStatsDateRange(period, settings.Timezone, utcNow);
+        var request = CreateRequest(
+            HttpMethod.Get,
+            settings,
+            BuildUsageStatsPath(settings, range));
+        var response = await SendAsync<Sub2ApiResponse<Sub2ApiUsageStatsData>>(request, cancellationToken);
+        var data = response.Data ?? throw new InvalidOperationException("Sub2API usage stats response did not include data.");
+
+        return new UsageStatsTotals(
+            period,
+            data.TotalCost,
+            data.TotalTokens,
+            data.TotalRequests,
+            DateTimeOffset.UtcNow);
+    }
+
+    public static UsageStatsDateRange GetUsageStatsDateRange(
+        UsageStatsPeriod period,
+        string timezone,
+        DateTimeOffset utcNow)
+    {
+        var timeZoneInfo = TimeZoneInfo.FindSystemTimeZoneById(timezone);
+        var localDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(utcNow, timeZoneInfo).Date);
+
+        return period switch
+        {
+            UsageStatsPeriod.Today => new UsageStatsDateRange(localDate, localDate),
+            UsageStatsPeriod.Month => new UsageStatsDateRange(new DateOnly(localDate.Year, localDate.Month, 1), localDate),
+            UsageStatsPeriod.All => new UsageStatsDateRange(new DateOnly(1970, 1, 1), localDate),
+            _ => throw new ArgumentOutOfRangeException(nameof(period), period, "Unknown usage stats period.")
+        };
+    }
+
     public async Task<IReadOnlyList<UsageSnapshot>> GetUsageSnapshotsAsync(
         Sub2ApiSettings settings,
         IReadOnlyList<Sub2ApiAccount> accounts,
@@ -228,6 +275,11 @@ public sealed class Sub2ApiUsageService
             + "&sort_by=schedulable&sort_order=desc"
             + $"&timezone={Uri.EscapeDataString(settings.Timezone)}";
 
+    private static string BuildUsageStatsPath(Sub2ApiSettings settings, UsageStatsDateRange range)
+        => $"/api/v1/admin/usage/stats?start_date={range.StartDate:yyyy-MM-dd}"
+            + $"&end_date={range.EndDate:yyyy-MM-dd}"
+            + $"&timezone={Uri.EscapeDataString(settings.Timezone)}";
+
     private static void ValidateSettings(Sub2ApiSettings settings)
     {
         if (string.IsNullOrWhiteSpace(settings.AdminApiKey))
@@ -362,6 +414,11 @@ public sealed class Sub2ApiUsageService
         [property: JsonPropertyName("requests")] long Requests,
         [property: JsonPropertyName("tokens")] long Tokens,
         [property: JsonPropertyName("cost")] decimal Cost);
+
+    private sealed record Sub2ApiUsageStatsData(
+        [property: JsonPropertyName("total_requests")] long TotalRequests,
+        [property: JsonPropertyName("total_tokens")] long TotalTokens,
+        [property: JsonPropertyName("total_cost")] decimal TotalCost);
 
     private sealed record Sub2ApiUsageData(
         [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt,
