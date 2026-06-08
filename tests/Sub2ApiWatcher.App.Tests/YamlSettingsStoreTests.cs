@@ -19,8 +19,13 @@ public sealed class YamlSettingsStoreTests
         Assert.Equal("Asia/Hong_Kong", settings.Sub2Api.Timezone);
         Assert.Equal(20, settings.Sub2Api.PageSize);
         Assert.Equal("five_hour", settings.Sub2Api.Window);
+        Assert.Empty(settings.Sub2Api.ApiKeyQuotaUsage.Accounts);
         Assert.Equal(5, settings.RefreshIntervalMinutes);
-        Assert.True(File.Exists(Path.Combine(temp.Path, "Sub2ApiWatcher", "settings.yaml")));
+        var settingsFile = Path.Combine(temp.Path, "Sub2ApiWatcher", "settings.yaml");
+        Assert.True(File.Exists(settingsFile));
+        var yaml = await File.ReadAllTextAsync(settingsFile);
+        Assert.Contains("apiKeyQuotaUsage", yaml);
+        Assert.Contains("accounts", yaml);
     }
 
     [Fact]
@@ -33,13 +38,27 @@ public sealed class YamlSettingsStoreTests
             "admin-key",
             "UTC",
             50,
-            "seven_day");
+            "seven_day",
+            new ApiKeyQuotaUsageSettings([
+                new ApiKeyQuotaUsageAccountSettings(
+                    "Direct",
+                    "openai",
+                    new Dictionary<string, string> { ["region"] = "hk" })
+            ]));
 
         await store.SaveAsync(new AppSettings(AppThemeMode.Dark, sub2ApiSettings, 2), CancellationToken.None);
 
         var settings = await store.LoadAsync(CancellationToken.None);
         Assert.Equal(AppThemeMode.Dark, settings.ThemeMode);
-        Assert.Equal(sub2ApiSettings, settings.Sub2Api);
+        Assert.Equal(sub2ApiSettings.BaseUrl, settings.Sub2Api.BaseUrl);
+        Assert.Equal(sub2ApiSettings.AdminApiKey, settings.Sub2Api.AdminApiKey);
+        Assert.Equal(sub2ApiSettings.Timezone, settings.Sub2Api.Timezone);
+        Assert.Equal(sub2ApiSettings.PageSize, settings.Sub2Api.PageSize);
+        Assert.Equal(sub2ApiSettings.Window, settings.Sub2Api.Window);
+        var quotaAccount = Assert.Single(settings.Sub2Api.ApiKeyQuotaUsage.Accounts);
+        Assert.Equal("Direct", quotaAccount.AccountName);
+        Assert.Equal("openai", quotaAccount.Provider);
+        Assert.Equal("hk", quotaAccount.Options["region"]);
         Assert.Equal(2, settings.RefreshIntervalMinutes);
         Assert.Equal(TimeSpan.FromMinutes(2), settings.RefreshInterval);
     }

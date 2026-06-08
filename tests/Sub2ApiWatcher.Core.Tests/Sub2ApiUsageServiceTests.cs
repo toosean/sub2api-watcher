@@ -58,6 +58,38 @@ public sealed class Sub2ApiUsageServiceTests
     }
 
     [Fact]
+    public async Task GetActiveAccountRecordsAsync_MapsCredentialsApiKey()
+    {
+        var service = CreateService(
+            (HttpMethod.Get, "https://sub2api.example/api/v1/admin/accounts?page=1&page_size=20&platform=&type=&status=active&privacy_mode=&group=&search=&sort_by=schedulable&sort_order=desc&timezone=Asia%2FHong_Kong",
+                """
+                {
+                  "code": 0,
+                  "message": "success",
+                  "data": {
+                    "items": [
+                      {
+                        "id": 27,
+                        "name": "Direct",
+                        "platform": "openai",
+                        "type": "apikey",
+                        "status": "active",
+                        "credentials": { "api_key": "account-key" }
+                      }
+                    ],
+                    "pages": 1
+                  }
+                }
+                """));
+
+        var records = await service.GetActiveAccountRecordsAsync(Settings(), CancellationToken.None);
+
+        var record = Assert.Single(records);
+        Assert.Equal("Direct", record.Account.Name);
+        Assert.Equal("account-key", record.ApiKey);
+    }
+
+    [Fact]
     public async Task GetUsageSnapshotsAsync_MapsDirectAndSubscriptionUsage()
     {
         var service = CreateService(
@@ -114,6 +146,7 @@ public sealed class Sub2ApiUsageServiceTests
         Assert.Equal(2.65m, direct.Cost);
         Assert.Equal(2_100_000, direct.Tokens);
         Assert.Equal(46, direct.Requests);
+        Assert.Null(direct.Progress);
         Assert.Equal("OK", direct.Status);
         Assert.Contains(25, updates);
         Assert.Contains(27, updates);
@@ -154,6 +187,119 @@ public sealed class Sub2ApiUsageServiceTests
     }
 
     [Fact]
+    public async Task GetUsageSnapshotsAsync_UsesConfiguredApiKeyQuotaUsageForMatchingAccountName()
+    {
+        var quotaQuery = new FakeApiKeyQuotaUsageQuery(
+            "openai",
+            [new UsageProgress(40, 100, "%", UsageProgressKind.SubscriptionQuota, UsagePeriod.None, "API Key")]);
+        var service = CreateService(
+            [quotaQuery],
+            StatsResponse("2026-06-08", "2026-06-08", 27, 46, 2_100_000, 2.65m));
+
+        var snapshots = await service.GetUsageSnapshotsAsync(
+            Settings(apiKeyQuotaUsage: new ApiKeyQuotaUsageSettings([
+                new ApiKeyQuotaUsageAccountSettings(
+                    " Direct ",
+                    "openai",
+                    new Dictionary<string, string> { ["model"] = "quota" })
+            ])),
+            [new Sub2ApiAccountRecord(new Sub2ApiAccount(27, "Direct", "openai", "apikey", "active"), "account-key")],
+            UsageStatsPeriod.Today,
+            DateTimeOffset.Parse("2026-06-08T01:00:00Z"),
+            null,
+            CancellationToken.None);
+
+        var snapshot = Assert.Single(snapshots);
+        Assert.Equal(2.65m, snapshot.Cost);
+        Assert.Equal("OK", snapshot.Status);
+        Assert.Equal(40, snapshot.Progress?.Used);
+        Assert.Equal(100, snapshot.Progress?.Limit);
+        Assert.Equal("API Key", snapshot.Progress?.Label);
+        Assert.Same(snapshot.Progress, Assert.Single(snapshot.Progresses ?? []));
+        Assert.Equal("Direct", quotaQuery.Request?.Account.Name);
+        Assert.Equal("account-key", quotaQuery.Request?.ApiKey);
+        Assert.Equal(UsageStatsPeriod.Today, quotaQuery.Request?.Period);
+    }
+
+    [Fact]
+    public async Task GetUsageSnapshotsAsync_DoesNotUseApiKeyQuotaUsageWhenAccountNameDoesNotMatch()
+    {
+        var quotaQuery = new FakeApiKeyQuotaUsageQuery(
+            "openai",
+            [new UsageProgress(40, 100, "%", UsageProgressKind.SubscriptionQuota, UsagePeriod.None, "API Key")]);
+        var service = CreateService(
+            [quotaQuery],
+            StatsResponse("2026-06-08", "2026-06-08", 27, 46, 2_100_000, 2.65m));
+
+        var snapshots = await service.GetUsageSnapshotsAsync(
+            Settings(apiKeyQuotaUsage: new ApiKeyQuotaUsageSettings([
+                new ApiKeyQuotaUsageAccountSettings("Other", "openai", new Dictionary<string, string>())
+            ])),
+            [new Sub2ApiAccount(27, "Direct", "openai", "apikey", "active")],
+            UsageStatsPeriod.Today,
+            DateTimeOffset.Parse("2026-06-08T01:00:00Z"),
+            null,
+            CancellationToken.None);
+
+        var snapshot = Assert.Single(snapshots);
+        Assert.Null(snapshot.Progress);
+        Assert.Equal("OK", snapshot.Status);
+        Assert.Null(quotaQuery.Request);
+    }
+
+    [Fact]
+    public async Task GetUsageSnapshotsAsync_ReturnsErrorWhenConfiguredApiKeyQuotaProviderIsNotImplemented()
+    {
+        var service = CreateService(
+            StatsResponse("2026-06-08", "2026-06-08", 27, 46, 2_100_000, 2.65m));
+
+        var snapshots = await service.GetUsageSnapshotsAsync(
+            Settings(apiKeyQuotaUsage: new ApiKeyQuotaUsageSettings([
+                new ApiKeyQuotaUsageAccountSettings("Direct", "openai", new Dictionary<string, string>())
+            ])),
+            [new Sub2ApiAccountRecord(new Sub2ApiAccount(27, "Direct", "openai", "apikey", "active"), "account-key")],
+            UsageStatsPeriod.Today,
+            DateTimeOffset.Parse("2026-06-08T01:00:00Z"),
+            null,
+            CancellationToken.None);
+
+        var snapshot = Assert.Single(snapshots);
+        Assert.Equal(2.65m, snapshot.Cost);
+        Assert.Equal(2_100_000, snapshot.Tokens);
+        Assert.Equal(46, snapshot.Requests);
+        Assert.Equal("Error", snapshot.Status);
+        Assert.Contains("not implemented", snapshot.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task GetUsageSnapshotsAsync_ReturnsErrorWhenConfiguredApiKeyQuotaAccountHasNoCredentialsApiKey()
+    {
+        var quotaQuery = new FakeApiKeyQuotaUsageQuery(
+            "openai",
+            [new UsageProgress(40, 100, "%", UsageProgressKind.SubscriptionQuota, UsagePeriod.None, "API Key")]);
+        var service = CreateService(
+            [quotaQuery],
+            StatsResponse("2026-06-08", "2026-06-08", 27, 46, 2_100_000, 2.65m));
+
+        var snapshots = await service.GetUsageSnapshotsAsync(
+            Settings(apiKeyQuotaUsage: new ApiKeyQuotaUsageSettings([
+                new ApiKeyQuotaUsageAccountSettings("Direct", "openai", new Dictionary<string, string>())
+            ])),
+            [new Sub2ApiAccountRecord(new Sub2ApiAccount(27, "Direct", "openai", "apikey", "active"), null)],
+            UsageStatsPeriod.Today,
+            DateTimeOffset.Parse("2026-06-08T01:00:00Z"),
+            null,
+            CancellationToken.None);
+
+        var snapshot = Assert.Single(snapshots);
+        Assert.Equal(2.65m, snapshot.Cost);
+        Assert.Equal("Error", snapshot.Status);
+        Assert.Contains("credentials.api_key", snapshot.ErrorMessage);
+        Assert.DoesNotContain("account-key", snapshot.ErrorMessage);
+        Assert.Null(quotaQuery.Request);
+    }
+
+    [Fact]
     public async Task GetUsageSnapshotsAsync_ReturnsErrorForUnsupportedAccount()
     {
         var service = CreateService(
@@ -161,7 +307,7 @@ public sealed class Sub2ApiUsageServiceTests
 
         var snapshots = await service.GetUsageSnapshotsAsync(
             Settings(),
-            [new Sub2ApiAccount(99, "Unsupported", "anthropic", "apikey", "active")],
+            [new Sub2ApiAccount(99, "Unsupported", "anthropic", "token", "active")],
             UsageStatsPeriod.Today,
             DateTimeOffset.Parse("2026-06-08T01:00:00Z"),
             null,
@@ -250,13 +396,28 @@ public sealed class Sub2ApiUsageServiceTests
 
     private static Sub2ApiSettings Settings(
         string adminApiKey = "admin-key",
-        int pageSize = 20)
-        => new(new Uri("https://sub2api.example"), adminApiKey, "Asia/Hong_Kong", pageSize, "five_hour");
+        int pageSize = 20,
+        ApiKeyQuotaUsageSettings? apiKeyQuotaUsage = null)
+        => new(
+            new Uri("https://sub2api.example"),
+            adminApiKey,
+            "Asia/Hong_Kong",
+            pageSize,
+            "five_hour",
+            apiKeyQuotaUsage ?? ApiKeyQuotaUsageSettings.Empty);
 
     private static Sub2ApiUsageService CreateService(params (HttpMethod Method, string Url, string Content)[] responses)
     {
         var handler = new StubHttpMessageHandler(responses);
         return new Sub2ApiUsageService(new HttpClient(handler));
+    }
+
+    private static Sub2ApiUsageService CreateService(
+        IEnumerable<IApiKeyQuotaUsageQuery> quotaQueries,
+        params (HttpMethod Method, string Url, string Content)[] responses)
+    {
+        var handler = new StubHttpMessageHandler(responses);
+        return new Sub2ApiUsageService(new HttpClient(handler), quotaQueries);
     }
 
     private static (HttpMethod Method, string Url, string Content) StatsResponse(
@@ -305,6 +466,29 @@ public sealed class Sub2ApiUsageServiceTests
             {
                 Content = new StringContent(response.Content)
             });
+        }
+    }
+
+    private sealed class FakeApiKeyQuotaUsageQuery : IApiKeyQuotaUsageQuery
+    {
+        private readonly IReadOnlyList<UsageProgress> _progresses;
+
+        public FakeApiKeyQuotaUsageQuery(string provider, IReadOnlyList<UsageProgress> progresses)
+        {
+            Provider = provider;
+            _progresses = progresses;
+        }
+
+        public string Provider { get; }
+
+        public ApiKeyQuotaUsageRequest? Request { get; private set; }
+
+        public Task<IReadOnlyList<UsageProgress>> GetUsageAsync(
+            ApiKeyQuotaUsageRequest request,
+            CancellationToken cancellationToken)
+        {
+            Request = request;
+            return Task.FromResult(_progresses);
         }
     }
 }

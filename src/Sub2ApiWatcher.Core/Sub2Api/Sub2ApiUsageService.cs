@@ -9,19 +9,30 @@ public sealed class Sub2ApiUsageService
 {
     private const string DefaultWindow = "five_hour";
     private readonly HttpClient _httpClient;
+    private readonly IReadOnlyList<IApiKeyQuotaUsageQuery> _apiKeyQuotaUsageQueries;
 
-    public Sub2ApiUsageService(HttpClient httpClient)
+    public Sub2ApiUsageService(
+        HttpClient httpClient,
+        IEnumerable<IApiKeyQuotaUsageQuery>? apiKeyQuotaUsageQueries = null)
     {
         _httpClient = httpClient;
+        _apiKeyQuotaUsageQueries = apiKeyQuotaUsageQueries?.ToList() ?? [];
     }
 
     public async Task<IReadOnlyList<Sub2ApiAccount>> GetActiveAccountsAsync(
         Sub2ApiSettings settings,
         CancellationToken cancellationToken)
+        => (await GetActiveAccountRecordsAsync(settings, cancellationToken))
+            .Select(record => record.Account)
+            .ToList();
+
+    public async Task<IReadOnlyList<Sub2ApiAccountRecord>> GetActiveAccountRecordsAsync(
+        Sub2ApiSettings settings,
+        CancellationToken cancellationToken)
     {
         ValidateSettings(settings);
 
-        var accounts = new List<Sub2ApiAccount>();
+        var accounts = new List<Sub2ApiAccountRecord>();
         var page = 1;
         var pages = 1;
         do
@@ -34,7 +45,9 @@ public sealed class Sub2ApiUsageService
             var data = response.Data ?? throw new InvalidOperationException("Sub2API accounts response did not include data.");
             accounts.AddRange(data.Items
                 .Where(item => string.Equals(item.Status, "active", StringComparison.OrdinalIgnoreCase))
-                .Select(item => new Sub2ApiAccount(item.Id, item.Name, item.Platform, item.Type, item.Status)));
+                .Select(item => new Sub2ApiAccountRecord(
+                    new Sub2ApiAccount(item.Id, item.Name, item.Platform, item.Type, item.Status),
+                    item.Credentials?.ApiKey)));
 
             pages = Math.Max(data.Pages, 1);
             page++;
@@ -99,17 +112,32 @@ public sealed class Sub2ApiUsageService
         DateTimeOffset utcNow,
         Action<UsageSnapshot>? snapshotUpdated,
         CancellationToken cancellationToken)
+        => await GetUsageSnapshotsAsync(
+            settings,
+            accounts.Select(account => new Sub2ApiAccountRecord(account, null)).ToList(),
+            period,
+            utcNow,
+            snapshotUpdated,
+            cancellationToken);
+
+    public async Task<IReadOnlyList<UsageSnapshot>> GetUsageSnapshotsAsync(
+        Sub2ApiSettings settings,
+        IReadOnlyList<Sub2ApiAccountRecord> accountRecords,
+        UsageStatsPeriod period,
+        DateTimeOffset utcNow,
+        Action<UsageSnapshot>? snapshotUpdated,
+        CancellationToken cancellationToken)
     {
         ValidateSettings(settings);
 
-        var snapshots = accounts.ToDictionary(
-            account => account.Id,
-            account => LoadingSnapshot(account));
+        var snapshots = accountRecords.ToDictionary(
+            record => record.Account.Id,
+            record => LoadingSnapshot(record.Account));
 
-        var accountTasks = accounts
-            .Select(async account =>
+        var accountTasks = accountRecords
+            .Select(async record =>
             {
-                var snapshot = await GetAccountSnapshotAsync(settings, account, period, utcNow, cancellationToken);
+                var snapshot = await GetAccountSnapshotAsync(settings, record, period, utcNow, cancellationToken);
                 snapshotUpdated?.Invoke(snapshot);
                 return snapshot;
             })
@@ -121,16 +149,17 @@ public sealed class Sub2ApiUsageService
             snapshots[snapshot.Account.Id] = snapshot;
         }
 
-        return accounts.Select(account => snapshots[account.Id]).ToList();
+        return accountRecords.Select(record => snapshots[record.Account.Id]).ToList();
     }
 
     private async Task<UsageSnapshot> GetAccountSnapshotAsync(
         Sub2ApiSettings settings,
-        Sub2ApiAccount account,
+        Sub2ApiAccountRecord accountRecord,
         UsageStatsPeriod period,
         DateTimeOffset utcNow,
         CancellationToken cancellationToken)
     {
+        var account = accountRecord.Account;
         UsageStatsTotals stats;
         try
         {
@@ -172,14 +201,50 @@ public sealed class Sub2ApiUsageService
 
         if (IsDirectAccount(account))
         {
-            return new UsageSnapshot(
-                account,
-                stats.TotalCost,
-                stats.TotalTokens,
-                stats.TotalRequests,
-                null,
-                stats.RefreshedAt,
-                StatusFromAccount(account));
+            var quotaConfig = FindApiKeyQuotaUsageConfig(settings, account);
+            if (quotaConfig is null)
+            {
+                return new UsageSnapshot(
+                    account,
+                    stats.TotalCost,
+                    stats.TotalTokens,
+                    stats.TotalRequests,
+                    null,
+                    stats.RefreshedAt,
+                    StatusFromAccount(account));
+            }
+
+            try
+            {
+                var progresses = await GetApiKeyQuotaUsageAsync(
+                    accountRecord,
+                    quotaConfig,
+                    period,
+                    cancellationToken);
+                var progress = progresses.FirstOrDefault();
+                var highestPercentage = progresses.Max(item => item.Percentage);
+                return new UsageSnapshot(
+                    account,
+                    stats.TotalCost,
+                    stats.TotalTokens,
+                    stats.TotalRequests,
+                    progress,
+                    stats.RefreshedAt,
+                    StatusFromUtilization(highestPercentage),
+                    Progresses: progresses);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return new UsageSnapshot(
+                    account,
+                    stats.TotalCost,
+                    stats.TotalTokens,
+                    stats.TotalRequests,
+                    null,
+                    stats.RefreshedAt,
+                    "Error",
+                    ex.Message);
+            }
         }
 
         return new UsageSnapshot(
@@ -221,6 +286,42 @@ public sealed class Sub2ApiUsageService
             progresses,
             refreshedAt,
             StatusFromUtilization(selected.Utilization));
+    }
+
+    private async Task<IReadOnlyList<UsageProgress>> GetApiKeyQuotaUsageAsync(
+        Sub2ApiAccountRecord accountRecord,
+        ApiKeyQuotaUsageAccountSettings settings,
+        UsageStatsPeriod period,
+        CancellationToken cancellationToken)
+    {
+        var account = accountRecord.Account;
+        if (string.IsNullOrWhiteSpace(settings.Provider))
+        {
+            throw new InvalidOperationException($"API key quota usage provider is required for account '{account.Name}'.");
+        }
+
+        if (string.IsNullOrWhiteSpace(accountRecord.ApiKey))
+        {
+            throw new InvalidOperationException($"credentials.api_key is missing for account '{account.Name}'.");
+        }
+
+        var query = _apiKeyQuotaUsageQueries.FirstOrDefault(item =>
+            string.Equals(item.Provider, settings.Provider, StringComparison.OrdinalIgnoreCase));
+        if (query is null)
+        {
+            throw new InvalidOperationException(
+                $"API key quota usage provider '{settings.Provider}' is not implemented for account '{account.Name}'.");
+        }
+
+        var request = new ApiKeyQuotaUsageRequest(account, accountRecord.ApiKey, settings, period);
+        var progresses = await query.GetUsageAsync(request, cancellationToken);
+        if (progresses.Count == 0)
+        {
+            throw new InvalidOperationException(
+                $"API key quota usage provider '{settings.Provider}' did not return quota usage data for account '{account.Name}'.");
+        }
+
+        return progresses;
     }
 
     private async Task<T> SendAsync<T>(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -278,12 +379,20 @@ public sealed class Sub2ApiUsageService
     }
 
     private static bool IsDirectAccount(Sub2ApiAccount account)
-        => string.Equals(account.Platform, "openai", StringComparison.OrdinalIgnoreCase)
-            && string.Equals(account.Type, "apikey", StringComparison.OrdinalIgnoreCase);
+        => string.Equals(account.Type, "apikey", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsSubscriptionAccount(Sub2ApiAccount account)
         => string.Equals(account.Platform, "openai", StringComparison.OrdinalIgnoreCase)
             && string.Equals(account.Type, "oauth", StringComparison.OrdinalIgnoreCase);
+
+    private static ApiKeyQuotaUsageAccountSettings? FindApiKeyQuotaUsageConfig(
+        Sub2ApiSettings settings,
+        Sub2ApiAccount account)
+        => settings.ApiKeyQuotaUsage.Accounts.FirstOrDefault(config =>
+            string.Equals(NormalizeAccountName(config.AccountName), NormalizeAccountName(account.Name), StringComparison.Ordinal));
+
+    private static string NormalizeAccountName(string? name)
+        => name?.Trim() ?? string.Empty;
 
     private static SelectedUsageWindow SelectUsageWindow(Sub2ApiUsageData data, string requestedWindow)
     {
@@ -386,7 +495,11 @@ public sealed class Sub2ApiUsageService
         [property: JsonPropertyName("name")] string Name,
         [property: JsonPropertyName("platform")] string Platform,
         [property: JsonPropertyName("type")] string Type,
-        [property: JsonPropertyName("status")] string Status);
+        [property: JsonPropertyName("status")] string Status,
+        [property: JsonPropertyName("credentials")] Sub2ApiAccountCredentials? Credentials);
+
+    private sealed record Sub2ApiAccountCredentials(
+        [property: JsonPropertyName("api_key")] string? ApiKey);
 
     private sealed record Sub2ApiStats(
         [property: JsonPropertyName("requests")] long Requests,

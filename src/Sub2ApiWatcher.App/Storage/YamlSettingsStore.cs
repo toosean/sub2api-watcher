@@ -82,6 +82,8 @@ public sealed class YamlSettingsStore : ISettingsStore
 
         public string Window { get; init; } = Sub2ApiSettings.Default.Window;
 
+        public ApiKeyQuotaUsageSettingsConfig ApiKeyQuotaUsage { get; init; } = new();
+
         public Sub2ApiSettings ToSettings()
         {
             var baseUrl = Uri.TryCreate(BaseUrl, UriKind.Absolute, out var uri)
@@ -94,7 +96,8 @@ public sealed class YamlSettingsStore : ISettingsStore
                 AdminApiKey,
                 string.IsNullOrWhiteSpace(Timezone) ? Sub2ApiSettings.Default.Timezone : Timezone,
                 pageSize,
-                string.IsNullOrWhiteSpace(Window) ? Sub2ApiSettings.Default.Window : Window);
+                string.IsNullOrWhiteSpace(Window) ? Sub2ApiSettings.Default.Window : Window,
+                ApiKeyQuotaUsage.ToSettings());
         }
 
         public static Sub2ApiSettingsConfig FromSettings(Sub2ApiSettings settings)
@@ -104,7 +107,49 @@ public sealed class YamlSettingsStore : ISettingsStore
                 AdminApiKey = settings.AdminApiKey,
                 Timezone = settings.Timezone,
                 PageSize = settings.PageSize,
-                Window = settings.Window
+                Window = settings.Window,
+                ApiKeyQuotaUsage = ApiKeyQuotaUsageSettingsConfig.FromSettings(settings.ApiKeyQuotaUsage)
+            };
+    }
+
+    private sealed class ApiKeyQuotaUsageSettingsConfig
+    {
+        public List<ApiKeyQuotaUsageAccountSettingsConfig>? Accounts { get; init; } = [];
+
+        public ApiKeyQuotaUsageSettings ToSettings()
+            => new((Accounts ?? [])
+                .Select(account => account.ToSettings())
+                .ToList());
+
+        public static ApiKeyQuotaUsageSettingsConfig FromSettings(ApiKeyQuotaUsageSettings settings)
+            => new()
+            {
+                Accounts = settings.Accounts
+                    .Select(ApiKeyQuotaUsageAccountSettingsConfig.FromSettings)
+                    .ToList()
+            };
+    }
+
+    private sealed class ApiKeyQuotaUsageAccountSettingsConfig
+    {
+        public string AccountName { get; init; } = string.Empty;
+
+        public string Provider { get; init; } = string.Empty;
+
+        public Dictionary<string, string>? Options { get; init; } = [];
+
+        public ApiKeyQuotaUsageAccountSettings ToSettings()
+            => new(
+                AccountName,
+                Provider,
+                Options ?? []);
+
+        public static ApiKeyQuotaUsageAccountSettingsConfig FromSettings(ApiKeyQuotaUsageAccountSettings settings)
+            => new()
+            {
+                AccountName = settings.AccountName,
+                Provider = settings.Provider,
+                Options = settings.Options?.ToDictionary() ?? []
             };
     }
 }

@@ -89,10 +89,10 @@ public sealed class UsageRefreshService : IDisposable
             _cache.Update(period, previousSnapshots, previousSummary, isSummaryLoading: true, _cache.LastError);
 
             var statsTask = LoadStatsAsync(settings.Sub2Api, period, utcNow, cancellationToken);
-            IReadOnlyList<Sub2ApiAccount> accounts;
+            IReadOnlyList<Sub2ApiAccountRecord> accountRecords;
             try
             {
-                accounts = await _usageService.GetActiveAccountsAsync(settings.Sub2Api, cancellationToken);
+                accountRecords = await _usageService.GetActiveAccountRecordsAsync(settings.Sub2Api, cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -107,6 +107,7 @@ public sealed class UsageRefreshService : IDisposable
                 return;
             }
 
+            var accounts = accountRecords.Select(record => record.Account).ToList();
             var existing = previousSnapshots.ToDictionary(snapshot => snapshot.Account.Id);
             var snapshotsByAccountId = accounts.ToDictionary(
                 account => account.Id,
@@ -121,7 +122,7 @@ public sealed class UsageRefreshService : IDisposable
             {
                 var usageTask = _usageService.GetUsageSnapshotsAsync(
                     settings.Sub2Api,
-                    accounts,
+                    accountRecords,
                     period,
                     utcNow,
                     snapshot =>
