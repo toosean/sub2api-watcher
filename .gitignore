@@ -1,0 +1,30 @@
+# Build output
+bin/
+obj/
+publish/
+*.user
+*.rsuser
+
+# IDEs
+.vs/
+.vscode/
+.idea/
+
+# Test and coverage output
+TestResults/
+coverage/
+*.coverage
+*.coveragexml
+coverage.cobertura.xml
+
+# NuGet
+*.nupkg
+packages/
+
+# OS files
+Thumbs.db
+Desktop.ini
+
+# Local runtime config
+accounts.json
+appsettings.Development.json
