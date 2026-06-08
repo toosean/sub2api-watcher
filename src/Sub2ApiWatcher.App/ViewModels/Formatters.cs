@@ -6,6 +6,8 @@ internal static class Formatters
 {
     public static string Money(decimal value) => $"${value:N2}";
 
+    public static string MoneyAmount(decimal value) => value.ToString("N2");
+
     public static string Count(long value) => value.ToString("N0");
 
     public static string Tokens(long value)

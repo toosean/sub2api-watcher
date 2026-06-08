@@ -55,6 +55,52 @@ public sealed class DetailsViewModelTests
             });
     }
 
+    [Theory]
+    [InlineData("apikey", "API Key")]
+    [InlineData("api_key", "API Key")]
+    [InlineData("api-key", "API Key")]
+    [InlineData("oauth", "OAuth")]
+    [InlineData("o_auth", "OAuth")]
+    [InlineData("o-auth", "OAuth")]
+    [InlineData("", "Unknown")]
+    [InlineData("custom", "custom")]
+    public void FromSnapshot_FormatsAccountType(string type, string expected)
+    {
+        var snapshot = new UsageSnapshot(
+            Account(type),
+            1,
+            2,
+            3,
+            null,
+            DateTimeOffset.UtcNow,
+            "OK");
+
+        var row = AccountUsageRow.FromSnapshot(snapshot, isDarkTheme: false);
+
+        Assert.Equal(expected, row.Type);
+    }
+
+    [Theory]
+    [InlineData("openai", "OpenAI")]
+    [InlineData("OpenAI", "OpenAI")]
+    [InlineData("", "Unknown")]
+    [InlineData("custom", "custom")]
+    public void FromSnapshot_FormatsAccountPlatform(string platform, string expected)
+    {
+        var snapshot = new UsageSnapshot(
+            Account(platform: platform),
+            1,
+            2,
+            3,
+            null,
+            DateTimeOffset.UtcNow,
+            "OK");
+
+        var row = AccountUsageRow.FromSnapshot(snapshot, isDarkTheme: false);
+
+        Assert.Equal(expected, row.Platform);
+    }
+
     private static UsageSnapshot Snapshot(UsageProgress? progress)
         => new(
             Account(),
@@ -65,6 +111,6 @@ public sealed class DetailsViewModelTests
             DateTimeOffset.UtcNow,
             "OK");
 
-    private static Sub2ApiAccount Account()
-        => new(1, "One", "openai", "oauth", "active");
+    private static Sub2ApiAccount Account(string type = "oauth", string platform = "openai")
+        => new(1, "One", platform, type, "active");
 }

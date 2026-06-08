@@ -62,7 +62,10 @@ public sealed partial class DetailsViewModel : ObservableObject
     private GridLength accountColumnWidth = new(160);
 
     [ObservableProperty]
-    private GridLength providerColumnWidth = new(140);
+    private GridLength platformColumnWidth = new(120);
+
+    [ObservableProperty]
+    private GridLength typeColumnWidth = new(120);
 
     [ObservableProperty]
     private GridLength costColumnWidth = new(82);
@@ -140,7 +143,7 @@ public sealed partial class DetailsViewModel : ObservableObject
     public void RefreshFromCache()
     {
         var summary = _cache.Summary;
-        TotalCost = Formatters.Money(summary.TotalCost);
+        TotalCost = Formatters.MoneyAmount(summary.TotalCost);
         TotalTokens = Formatters.Tokens(summary.TotalTokens);
         TotalRequests = Formatters.Count(summary.TotalRequests);
         ProgressValue = (double)(summary.OverallProgress?.Percentage ?? 0);
@@ -239,7 +242,8 @@ public sealed record UsageRangeOption(UsageStatsPeriod Period, string Key, strin
 public sealed record AccountUsageRow(
     string StateBrush,
     string Account,
-    string Provider,
+    string Platform,
+    string Type,
     string Cost,
     string Tokens,
     string Requests,
@@ -275,7 +279,8 @@ public sealed record AccountUsageRow(
         return new AccountUsageRow(
             brush,
             snapshot.Account.Name,
-            "Sub2API",
+            FormatAccountPlatform(snapshot.Account.Platform),
+            FormatAccountType(snapshot.Account.Type),
             Formatters.Money(snapshot.Cost),
             Formatters.Tokens(snapshot.Tokens),
             Formatters.Count(snapshot.Requests),
@@ -285,6 +290,30 @@ public sealed record AccountUsageRow(
             StatusColorFor(statusClass, isDarkTheme, "background"),
             StatusColorFor(statusClass, isDarkTheme, "border"));
     }
+
+    private static string FormatAccountPlatform(string? platform)
+        => Normalize(platform) switch
+        {
+            "" => "Unknown",
+            "openai" => "OpenAI",
+            _ => platform?.Trim() ?? "Unknown"
+        };
+
+    private static string FormatAccountType(string? type)
+        => Normalize(type) switch
+        {
+            "" => "Unknown",
+            "apikey" => "API Key",
+            "oauth" => "OAuth",
+            _ => type?.Trim() ?? "Unknown"
+        };
+
+    private static string Normalize(string? value)
+        => string.IsNullOrWhiteSpace(value)
+            ? string.Empty
+            : value.Replace("_", string.Empty, StringComparison.Ordinal)
+                .Replace("-", string.Empty, StringComparison.Ordinal)
+                .ToLowerInvariant();
 
     private static IReadOnlyList<AccountProgressRow> BuildProgressRows(UsageSnapshot snapshot, string brush)
     {
