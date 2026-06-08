@@ -40,23 +40,12 @@ public sealed class UsageAggregator
             return null;
         }
 
-        var unit = progressItems
-            .GroupBy(progress => progress.Unit, StringComparer.OrdinalIgnoreCase)
-            .OrderByDescending(group => group.Count())
-            .First()
-            .Key;
-
-        var compatibleItems = progressItems
-            .Where(progress => string.Equals(progress.Unit, unit, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-
-        var used = compatibleItems.Sum(progress => progress.Used);
-        var limit = compatibleItems.Sum(progress => progress.Limit);
+        var averagePercentage = progressItems.Average(progress => progress.Percentage);
 
         return new UsageProgress(
-            used,
-            limit,
-            unit,
+            averagePercentage,
+            100,
+            "%",
             UsageProgressKind.ProviderDefined,
             UsagePeriod.None);
     }

@@ -229,7 +229,7 @@ public sealed class UsageRefreshServiceTests
         => new(new HttpClient(new StubHttpMessageHandler(responses)));
 
     private static string AccountsUrl()
-        => "https://sub2api.example/api/v1/admin/accounts?page=1&page_size=20&platform=&type=&status=active&privacy_mode=&group=&search=&sort_by=schedulable&sort_order=desc&timezone=Asia%2FHong_Kong";
+        => "https://sub2api.example/api/v1/admin/accounts?page=1&page_size=20&platform=&type=&status=&privacy_mode=&group=&search=&sort_by=schedulable&sort_order=desc&timezone=Asia%2FHong_Kong";
 
     private static string UsageUrl(long accountId)
         => $"https://sub2api.example/api/v1/admin/accounts/{accountId}/usage?timezone=Asia%2FHong_Kong";
@@ -284,7 +284,7 @@ public sealed class UsageRefreshServiceTests
              "message": "success",
              "data": {
                "items": [
-                 { "id": 25, "name": "Plus", "platform": "openai", "type": "oauth", "status": "active" }
+                 { "id": 25, "name": "Plus", "platform": "openai", "type": "oauth", "status": "active", "schedulable": true }
                ],
                "pages": 1
              }
@@ -381,3 +381,4 @@ public sealed class UsageRefreshServiceTests
         }
     }
 }
+

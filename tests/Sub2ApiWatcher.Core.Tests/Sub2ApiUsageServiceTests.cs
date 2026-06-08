@@ -8,31 +8,31 @@ namespace Sub2ApiWatcher.Core.Tests;
 public sealed class Sub2ApiUsageServiceTests
 {
     [Fact]
-    public async Task GetActiveAccountsAsync_LoadsAllPagesAndFiltersActiveAccounts()
+    public async Task GetActiveAccountsAsync_LoadsAllPagesAndFiltersSchedulableAccounts()
     {
         var service = CreateService(
-            (HttpMethod.Get, "https://sub2api.example/api/v1/admin/accounts?page=1&page_size=2&platform=&type=&status=active&privacy_mode=&group=&search=&sort_by=schedulable&sort_order=desc&timezone=Asia%2FHong_Kong",
+            (HttpMethod.Get, "https://sub2api.example/api/v1/admin/accounts?page=1&page_size=2&platform=&type=&status=&privacy_mode=&group=&search=&sort_by=schedulable&sort_order=desc&timezone=Asia%2FHong_Kong",
                 """
                 {
                   "code": 0,
                   "message": "success",
                   "data": {
                     "items": [
-                      { "id": 25, "name": "Plus", "platform": "openai", "type": "oauth", "status": "active" },
-                      { "id": 26, "name": "Paused", "platform": "openai", "type": "oauth", "status": "paused" }
+                      { "id": 25, "name": "Plus", "platform": "openai", "type": "oauth", "status": "active", "schedulable": true },
+                      { "id": 26, "name": "Hidden", "platform": "openai", "type": "oauth", "status": "active", "schedulable": false }
                     ],
                     "pages": 2
                   }
                 }
                 """),
-            (HttpMethod.Get, "https://sub2api.example/api/v1/admin/accounts?page=2&page_size=2&platform=&type=&status=active&privacy_mode=&group=&search=&sort_by=schedulable&sort_order=desc&timezone=Asia%2FHong_Kong",
+            (HttpMethod.Get, "https://sub2api.example/api/v1/admin/accounts?page=2&page_size=2&platform=&type=&status=&privacy_mode=&group=&search=&sort_by=schedulable&sort_order=desc&timezone=Asia%2FHong_Kong",
                 """
                 {
                   "code": 0,
                   "message": "success",
                   "data": {
                     "items": [
-                      { "id": 27, "name": "Direct", "platform": "openai", "type": "apikey", "status": "active" }
+                      { "id": 27, "name": "Direct", "platform": "openai", "type": "apikey", "status": "paused", "schedulable": true }
                     ],
                     "pages": 2
                   }
@@ -61,7 +61,7 @@ public sealed class Sub2ApiUsageServiceTests
     public async Task GetActiveAccountRecordsAsync_MapsCredentialsApiKey()
     {
         var service = CreateService(
-            (HttpMethod.Get, "https://sub2api.example/api/v1/admin/accounts?page=1&page_size=20&platform=&type=&status=active&privacy_mode=&group=&search=&sort_by=schedulable&sort_order=desc&timezone=Asia%2FHong_Kong",
+            (HttpMethod.Get, "https://sub2api.example/api/v1/admin/accounts?page=1&page_size=20&platform=&type=&status=&privacy_mode=&group=&search=&sort_by=schedulable&sort_order=desc&timezone=Asia%2FHong_Kong",
                 """
                 {
                   "code": 0,
@@ -74,6 +74,7 @@ public sealed class Sub2ApiUsageServiceTests
                         "platform": "openai",
                         "type": "apikey",
                         "status": "active",
+                        "schedulable": true,
                         "credentials": { "api_key": "account-key" }
                       }
                     ],
@@ -492,3 +493,4 @@ public sealed class Sub2ApiUsageServiceTests
         }
     }
 }
+

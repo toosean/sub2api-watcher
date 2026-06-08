@@ -26,20 +26,20 @@ public sealed class UsageAggregatorTests
     }
 
     [Fact]
-    public void Aggregate_ComputesOverallProgressFromSumUsedAndLimit()
+    public void Aggregate_ComputesOverallProgressFromAveragePrimaryPercentages()
     {
         var snapshots = new[]
         {
-            Snapshot(1, 1, 0, 0, Progress(15, 30), DateTimeOffset.UtcNow),
-            Snapshot(2, 1, 0, 0, Progress(10, 20), DateTimeOffset.UtcNow)
+            Snapshot(1, 1, 0, 0, Progress(10, 100), DateTimeOffset.UtcNow),
+            Snapshot(2, 1, 0, 0, Progress(90, 1000), DateTimeOffset.UtcNow)
         };
 
         var summary = new UsageAggregator().Aggregate(snapshots);
 
         Assert.NotNull(summary.OverallProgress);
-        Assert.Equal(25, summary.OverallProgress.Used);
-        Assert.Equal(50, summary.OverallProgress.Limit);
-        Assert.Equal(50, summary.OverallProgress.Percentage);
+        Assert.Equal(9.5m, summary.OverallProgress.Used);
+        Assert.Equal(100, summary.OverallProgress.Limit);
+        Assert.Equal(9.5m, summary.OverallProgress.Percentage);
     }
 
     [Fact]
@@ -76,14 +76,29 @@ public sealed class UsageAggregatorTests
                 [
                     Progress(50, 100),
                     Progress(80, 100)
-                ])
+                ]),
+            Snapshot(2, 1, 0, 0, Progress(10, 100), DateTimeOffset.UtcNow)
         };
 
         var summary = new UsageAggregator().Aggregate(snapshots);
 
-        Assert.Equal(50, summary.OverallProgress?.Used);
+        Assert.Equal(30, summary.OverallProgress?.Used);
         Assert.Equal(100, summary.OverallProgress?.Limit);
-        Assert.Equal(50, summary.OverallProgress?.Percentage);
+        Assert.Equal(30, summary.OverallProgress?.Percentage);
+    }
+
+    [Fact]
+    public void Aggregate_ExcludesZeroLimitProgressFromOverall()
+    {
+        var snapshots = new[]
+        {
+            Snapshot(1, 1, 0, 0, Progress(50, 0), DateTimeOffset.UtcNow),
+            Snapshot(2, 1, 0, 0, Progress(25, 100), DateTimeOffset.UtcNow)
+        };
+
+        var summary = new UsageAggregator().Aggregate(snapshots);
+
+        Assert.Equal(25, summary.OverallProgress?.Percentage);
     }
 
     private static UsageSnapshot Snapshot(

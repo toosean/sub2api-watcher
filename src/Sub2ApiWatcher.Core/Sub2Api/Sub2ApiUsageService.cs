@@ -44,7 +44,7 @@ public sealed class Sub2ApiUsageService
             var response = await SendAsync<Sub2ApiResponse<Sub2ApiAccountsPage>>(request, cancellationToken);
             var data = response.Data ?? throw new InvalidOperationException("Sub2API accounts response did not include data.");
             accounts.AddRange(data.Items
-                .Where(item => string.Equals(item.Status, "active", StringComparison.OrdinalIgnoreCase))
+                .Where(item => item.Schedulable)
                 .Select(item => new Sub2ApiAccountRecord(
                     new Sub2ApiAccount(item.Id, item.Name, item.Platform, item.Type, item.Status),
                     item.Credentials?.ApiKey)));
@@ -355,7 +355,7 @@ public sealed class Sub2ApiUsageService
 
     private static string BuildAccountsPath(Sub2ApiSettings settings, int page)
         => $"/api/v1/admin/accounts?page={page}&page_size={settings.PageSize}"
-            + "&platform=&type=&status=active&privacy_mode=&group=&search="
+            + "&platform=&type=&status=&privacy_mode=&group=&search="
             + "&sort_by=schedulable&sort_order=desc"
             + $"&timezone={Uri.EscapeDataString(settings.Timezone)}";
 
@@ -496,6 +496,7 @@ public sealed class Sub2ApiUsageService
         [property: JsonPropertyName("platform")] string Platform,
         [property: JsonPropertyName("type")] string Type,
         [property: JsonPropertyName("status")] string Status,
+        [property: JsonPropertyName("schedulable")] bool Schedulable,
         [property: JsonPropertyName("credentials")] Sub2ApiAccountCredentials? Credentials);
 
     private sealed record Sub2ApiAccountCredentials(

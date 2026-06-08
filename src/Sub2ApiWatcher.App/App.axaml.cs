@@ -71,6 +71,7 @@ public partial class App : Avalonia.Application
         services.AddSingleton<UsageCache>();
         services.AddSingleton<UsageAggregator>();
         services.AddHttpClient<IApiKeyQuotaUsageQuery, TuZiApiKeyQuotaUsageQuery>();
+        services.AddHttpClient<IApiKeyQuotaUsageQuery, Sub2ApiQuotaUsageQuery>();
         services.AddHttpClient<Sub2ApiUsageService>();
         services.AddSingleton<UsageRefreshService>();
         services.AddSingleton<SummaryPopupViewModel>();
