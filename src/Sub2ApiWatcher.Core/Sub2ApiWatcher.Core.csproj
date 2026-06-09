@@ -4,6 +4,11 @@
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <Version>0.1.0</Version>
+    <Authors>Sub2API Watcher contributors</Authors>
+    <Description>Core account, usage, Sub2API HTTP, and aggregation logic for Sub2API Watcher.</Description>
+    <RepositoryUrl>https://github.com/toosean/sub2api-watcher</RepositoryUrl>
+    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
   </PropertyGroup>
 
 </Project>

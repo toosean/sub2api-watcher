@@ -1,0 +1,20 @@
+themeMode: System
+refreshIntervalMinutes: 5
+sub2Api:
+  baseUrl: https://sub2api.mingji.me/
+  adminApiKey: ""
+  timezone: Asia/Hong_Kong
+  pageSize: 20
+  window: five_hour
+  apiKeyQuotaUsage:
+    accounts:
+      # Match accountName exactly with the account name returned by Sub2API.
+      - accountName: ""
+        provider: tu-zi
+        options: {}
+      - accountName: ""
+        provider: sub2api
+        options:
+          baseUrl: ""
+          email: ""
+          password: ""

@@ -26,6 +26,36 @@ public sealed class YamlSettingsStoreTests
         var yaml = await File.ReadAllTextAsync(settingsFile);
         Assert.Contains("apiKeyQuotaUsage", yaml);
         Assert.Contains("accounts", yaml);
+        Assert.DoesNotContain("admin-key", yaml);
+        Assert.DoesNotContain("password", yaml);
+    }
+
+    [Fact]
+    public async Task LoadAsync_InvalidYamlReportsSafeMessageWithoutSecretValues()
+    {
+        using var temp = new TempDirectory();
+        var settingsDirectory = Path.Combine(temp.Path, "Sub2ApiWatcher");
+        Directory.CreateDirectory(settingsDirectory);
+        await File.WriteAllTextAsync(
+            Path.Combine(settingsDirectory, "settings.yaml"),
+            """
+            themeMode: System
+            sub2Api:
+              adminApiKey: admin-secret
+              apiKeyQuotaUsage:
+                accounts: [
+                  accountName: Direct
+                  options:
+                    password: provider-secret
+            """);
+        var store = new YamlSettingsStore(new ConfigPaths(temp.Path));
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            store.LoadAsync(CancellationToken.None));
+
+        Assert.Contains("Failed to load settings.yaml", exception.Message);
+        Assert.DoesNotContain("admin-secret", exception.Message);
+        Assert.DoesNotContain("provider-secret", exception.Message);
     }
 
     [Fact]

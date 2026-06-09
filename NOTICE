@@ -1,0 +1,5 @@
+Sub2API Watcher
+
+This project currently has no third-party notice entries beyond dependencies resolved through NuGet package metadata.
+
+Before each public release, verify that bundled image/icon assets in `src/Sub2ApiWatcher.App/Assets` are original or licensed compatibly with GPL-3.0-only. Add required asset attribution entries here if that changes.

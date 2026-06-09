@@ -1,5 +1,6 @@
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
+using YamlDotNet.Core;
 using Sub2ApiWatcher.Core.Sub2Api;
 
 namespace Sub2ApiWatcher.App.Storage;
@@ -34,7 +35,18 @@ public sealed class YamlSettingsStore : ISettingsStore
         }
 
         var yaml = await File.ReadAllTextAsync(SettingsFile, cancellationToken);
-        var config = Deserializer.Deserialize<SettingsConfig>(yaml);
+        SettingsConfig? config;
+        try
+        {
+            config = Deserializer.Deserialize<SettingsConfig>(yaml);
+        }
+        catch (YamlException ex)
+        {
+            throw new InvalidOperationException(
+                "Failed to load settings.yaml. Check the YAML syntax and supported settings.",
+                ex);
+        }
+
         if (config is null)
         {
             return AppSettings.Default;
