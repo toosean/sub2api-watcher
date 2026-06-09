@@ -1,5 +1,6 @@
 using Avalonia.Input;
 using Avalonia;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Sub2ApiWatcher.App.Platform.Windows;
 using Sub2ApiWatcher.App.Refresh;
@@ -39,7 +40,7 @@ public sealed class WindowsTrayService : ITrayService
 
     public void Initialize()
     {
-        var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "tray.ico");
+        var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "app.ico");
         _trayIcon = new WinFormsTrayIcon();
         _trayIcon.Hovered += OnTrayHovered;
         _trayIcon.LeftClicked += () => Dispatcher.UIThread.Post(OpenDetails);
@@ -113,8 +114,26 @@ public sealed class WindowsTrayService : ITrayService
 
     private void SummaryWindowOnPointerPressed(object? sender, PointerPressedEventArgs e)
     {
+        if (IsRefreshButtonEvent(e.Source))
+        {
+            return;
+        }
+
         _summaryWindow?.Hide();
         OpenDetails();
+    }
+
+    private static bool IsRefreshButtonEvent(object? source)
+    {
+        for (var element = source as StyledElement; element is not null; element = element.Parent)
+        {
+            if (element.Name == "RefreshButton")
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void OnTrayHovered(PixelPoint position)

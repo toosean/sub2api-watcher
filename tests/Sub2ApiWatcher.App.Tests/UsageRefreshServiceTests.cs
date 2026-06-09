@@ -222,6 +222,66 @@ public sealed class UsageRefreshServiceTests
         Assert.Equal(UsageStatsPeriod.Today, cache.SelectedPeriod);
     }
 
+    [Fact]
+    public async Task SummaryPopupViewModel_RefreshCommand_TracksRefreshLoadingState()
+    {
+        var usageResponse = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cache = new UsageCache();
+        var service = new UsageRefreshService(
+            new StaticSettingsStore(Settings()),
+            CreateUsageService(
+                [
+                GlobalStatsResponse(),
+                Response(HttpMethod.Get, AccountsUrl(), AccountsJson()),
+                AccountStatsResponse(25),
+                DeferredResponse(HttpMethod.Get, UsageUrl(25), usageResponse)
+                ]),
+            new UsageAggregator(),
+            cache);
+        var viewModel = new SummaryPopupViewModel(cache, service);
+
+        var refreshTask = viewModel.RefreshCommand.ExecuteAsync(null);
+
+        await WaitUntilAsync(() => viewModel.IsRefreshing && viewModel.IsLoading && !viewModel.CanRefresh);
+        Assert.Equal("Refreshing", viewModel.RefreshLabel);
+        Assert.Equal(0.56, viewModel.SummaryValueOpacity);
+
+        usageResponse.SetResult(UsageJson());
+        await refreshTask.WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.False(viewModel.IsRefreshing);
+        Assert.False(viewModel.IsLoading);
+        Assert.True(viewModel.CanRefresh);
+        Assert.Equal("Refresh", viewModel.RefreshLabel);
+        Assert.Equal(1, viewModel.SummaryValueOpacity);
+    }
+
+    [Fact]
+    public void SummaryPopupViewModel_RefreshFromCache_TracksSummaryLoadingState()
+    {
+        var cache = new UsageCache();
+        var service = new UsageRefreshService(
+            new StaticSettingsStore(Settings()),
+            CreateUsageService(),
+            new UsageAggregator(),
+            cache);
+        var viewModel = new SummaryPopupViewModel(cache, service);
+
+        cache.Update(
+            UsageStatsPeriod.All,
+            [],
+            new UsageSummary(1.25m, 2500, 3, null, 0, 0, null),
+            isSummaryLoading: true,
+            lastError: null);
+        viewModel.RefreshFromCache();
+
+        Assert.True(viewModel.IsSummaryLoading);
+        Assert.True(viewModel.IsLoading);
+        Assert.False(viewModel.CanRefresh);
+        Assert.Equal("Refreshing", viewModel.RefreshLabel);
+        Assert.Equal(0.56, viewModel.SummaryValueOpacity);
+    }
+
     private static Sub2ApiSettings Settings()
         => new(new Uri("https://sub2api.example"), "admin-key", "Asia/Hong_Kong", 20, "five_hour");
 

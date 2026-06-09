@@ -25,11 +25,50 @@
                    FontSize="18"
                    FontWeight="SemiBold"
                    Foreground="{DynamicResource TextPrimaryBrush}" />
-        <TextBlock Grid.Column="2"
-                   Text="Refresh"
-                   Foreground="{DynamicResource TextPrimaryBrush}"
-                   FontSize="13"
-                   VerticalAlignment="Center" />
+        <Button x:Name="RefreshButton"
+                Grid.Column="2"
+                Command="{Binding RefreshCommand}"
+                IsEnabled="{Binding CanRefresh}"
+                PointerPressed="RefreshButton_OnPointerPressed"
+                PointerReleased="RefreshButton_OnPointerReleased"
+                ToolTip.Tip="Refresh usage"
+                Padding="9,6"
+                MinWidth="108"
+                HorizontalAlignment="Right"
+                HorizontalContentAlignment="Center"
+                VerticalContentAlignment="Center"
+                Background="{DynamicResource ButtonBackgroundBrush}"
+                BorderBrush="{DynamicResource BorderMutedBrush}"
+                BorderThickness="1"
+                CornerRadius="6">
+          <Grid MinWidth="78">
+            <Grid ColumnDefinitions="16,Auto"
+                  ColumnSpacing="7"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  IsVisible="{Binding !IsLoading}">
+              <Panel Width="16" Height="16">
+                <TextBlock Text="↻"
+                           FontSize="16"
+                           LineHeight="16"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center" />
+              </Panel>
+              <TextBlock Grid.Column="1"
+                         Text="{Binding RefreshLabel}"
+                         Foreground="{DynamicResource TextPrimaryBrush}"
+                         FontSize="13"
+                         VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock Text="{Binding RefreshLabel}"
+                       IsVisible="{Binding IsLoading}"
+                       Foreground="{DynamicResource TextPrimaryBrush}"
+                       FontSize="13"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center" />
+          </Grid>
+        </Button>
       </Grid>
 
       <Border Grid.Row="1" Height="1" Background="{DynamicResource DividerBrush}" />
@@ -39,7 +78,7 @@
           <TextBlock Text="$" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource MoneyAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
         <TextBlock Grid.Column="1" Text="Total Cost" FontSize="16" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="2" Text="{Binding TotalCost}" FontSize="21" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Text="{Binding TotalCost}" FontSize="21" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Opacity="{Binding SummaryValueOpacity}" VerticalAlignment="Center" />
       </Grid>
 
       <Border Grid.Row="3" Height="1" Background="{DynamicResource DividerBrush}" />
@@ -49,7 +88,7 @@
           <TextBlock Text="#" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TokenAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
         <TextBlock Grid.Column="1" Text="Total Tokens" FontSize="16" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="2" Text="{Binding TotalTokens}" FontSize="21" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Text="{Binding TotalTokens}" FontSize="21" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Opacity="{Binding SummaryValueOpacity}" VerticalAlignment="Center" />
       </Grid>
 
       <Grid Grid.Row="5" ColumnDefinitions="42,*,Auto">
@@ -57,7 +96,7 @@
           <TextBlock Text="↗" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource RequestAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
         <TextBlock Grid.Column="1" Text="Requests" FontSize="16" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="2" Text="{Binding TotalRequests}" FontSize="21" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Text="{Binding TotalRequests}" FontSize="21" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Opacity="{Binding SummaryValueOpacity}" VerticalAlignment="Center" />
       </Grid>
 
       <StackPanel Grid.Row="6" Spacing="8">

@@ -6,6 +6,7 @@
         MinWidth="920"
         MinHeight="560"
         Title="Sub2API Watcher"
+        Icon="/Assets/app.ico"
         Background="{DynamicResource AppBackgroundBrush}">
   <Window.Styles>
     <Style Selector="Button.action">
